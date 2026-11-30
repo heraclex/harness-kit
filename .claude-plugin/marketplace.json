@@ -1,0 +1,16 @@
+{
+  "name": "claude-harness-kit-marketplace",
+  "owner": {
+    "name": "toanle",
+    "email": "toanle@example.com",
+    "url": "https://github.com/toanle"
+  },
+  "plugins": [
+    {
+      "name": "claude-harness-kit",
+      "source": "./",
+      "description": "English-first team-architecture factory for Claude Code (forked from revfactory/harness v2.1.0). Generates custom agent teams, modular skills, and multi-mode orchestrators.",
+      "version": "0.0.1"
+    }
+  ]
+}
