@@ -12,7 +12,7 @@
 
 ## Core Features
 
-- **English-canonical skills & references.** Clean, modular `harness` and `evolve` skills backed by nine structured reference guides.
+- **Modular skills & references.** Clean `harness` and `evolve` skills backed by nine structured reference guides.
 - **Three native Claude Code execution modes:**
   1. **Workflow orchestration** — deterministic JS scripts (`pipeline()` / `parallel()` / schemas / budgets / `resumeFromRunId`) for fan-outs, verification loops, and large-scale runs.
   2. **Persistent agent collaboration** — named agents (`Agent(name:)`) + `SendMessage` + shared task lists (`TaskCreate` / `TaskUpdate`), with stage-boundary artifact freezing.
@@ -104,7 +104,7 @@ your-project/
 
 ## Roadmap
 
-- **v0.0.1 (Current):** Clean English-first baseline for Claude Code team architecture generation and evolution.
+- **v0.0.1 (Current):** Core baseline for Claude Code team architecture generation and evolution.
 - **Next:** Add proof-based adversarial review and project verification generators, plus lightweight safety/lifecycle hooks and EDD evals.
 
 ## Attribution & License
