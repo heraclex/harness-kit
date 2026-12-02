@@ -1,3 +1,6 @@
 .DS_Store
 .claude/
 _workspace/
+__pycache__/
+*.pyc
+.harness-kit-vscode-state.json

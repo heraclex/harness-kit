@@ -2,6 +2,20 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.0.2] - 2026-12-02
+
+### Added
+
+- **VS Code GitHub Copilot multi-agent support:**
+  - `skills/harness/references/vscode-copilot-adapter.md` mapping `.github/agents/*.agent.md`, `handoffs:`, `.github/skills/`, shared `.agents/skills/`, `.github/prompts/*.prompt.md`, `.github/hooks/hooks.json`, and `.github/copilot-instructions.md`.
+  - `adapters/vscode-copilot/agents/harness-architect.agent.md` and starter prompts (`harness.prompt.md`, `evolve.prompt.md`).
+  - Zero-dependency `scripts/install-vscode.py` (`--target project|user`, `--dry-run`, `--uninstall`) and unit tests in `tests/test_install_vscode.py`.
+
+### Changed
+
+- Updated `skills/harness/SKILL.md` and `skills/evolve/SKILL.md` to detect and support `claude-code`, `vscode-copilot`, and dual-target (`both`) repositories.
+- Updated `README.md`, `docs/quickstart.md`, `.claude-plugin/plugin.json`, and `.claude-plugin/marketplace.json` to `0.0.2`.
+
 ## [0.0.1] - 2026-11-30
 
 ### Added

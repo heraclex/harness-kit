@@ -3,34 +3,44 @@
 **What you get at the end:** A domain-specific `.claude/agents/` and `.claude/skills/` directory (3–5 tailored agents + skills + orchestrator) generated from a single sentence, plus one verified sample task run.
 
 **Prerequisites:**
-- Current Claude Code CLI (`claude --version`)
+- Current Claude Code CLI (`claude --version`) **or** VS Code with GitHub Copilot Chat (Python 3.10+ if using `scripts/install-vscode.py`)
 - Access to this repo locally or on GitHub
 
-> **No environment variables or experimental flags are needed.** `harness-kit` targets Claude Code's native multi-agent primitives out of the box.
+> **No environment variables or experimental flags are needed.** `harness-kit` targets native multi-agent primitives in both Claude Code and VS Code GitHub Copilot.
 
 ---
 
-## Step 1 — Add the Marketplace
+## Step 1 — Install the Plugin
+
+### Option A: Claude Code
 
 From GitHub:
 
 ```text
 /plugin marketplace add https://github.com/heraclex/harness-kit
+/plugin install harness-kit@harness-kit
 ```
 
 Or from a local clone:
 
 ```text
 /plugin marketplace add /Users/toanle/workspace/personal/harness-kit
-```
-
-## Step 2 — Install the Plugin
-
-```text
 /plugin install harness-kit@harness-kit
 ```
 
 **Troubleshooting:** Run `/plugin list` to confirm `harness-kit` is enabled. If installed but disabled, run `/plugin enable harness-kit@harness-kit`.
+
+### Option B: VS Code GitHub Copilot
+
+Either enable VS Code Agent Plugins (`"chat.plugins.enabled": true` and add `heraclex/harness-kit` to `"chat.plugins.marketplaces"`), or install locally with the helper script:
+
+```bash
+python3 /Users/toanle/workspace/personal/harness-kit/scripts/install-vscode.py --target project --root /path/to/your-project
+# Or install globally for your user profile (~/.copilot/):
+python3 /Users/toanle/workspace/personal/harness-kit/scripts/install-vscode.py --target user
+```
+
+Then select **`harness-architect`** in VS Code Chat's agent picker (or type `/harness` in a project install) and specify that you are targeting VS Code Copilot (or both Claude Code and VS Code).
 
 ## Step 3 — Generate a Harness from One Sentence
 

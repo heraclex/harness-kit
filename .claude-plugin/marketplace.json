@@ -9,8 +9,8 @@
     {
       "name": "harness-kit",
       "source": "./",
-      "description": "Team-architecture factory for Claude Code. Generates custom agent teams, modular skills, and multi-mode orchestrators.",
-      "version": "0.0.1"
+      "description": "Team-architecture factory for Claude Code and VS Code GitHub Copilot. Generates custom agent teams, handoffs, modular skills, and multi-mode orchestrators.",
+      "version": "0.0.2"
     }
   ]
 }

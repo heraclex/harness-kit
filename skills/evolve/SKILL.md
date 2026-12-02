@@ -21,8 +21,8 @@ Initial Harness ──▶ Real Project Runs ──▶ Current Harness
 
 ### Phase 1: Collect the Delta
 
-1. Read `.claude/agents/`, `.claude/skills/`, and `CLAUDE.md` (Change History table).
-2. If inside a git repository, inspect harness history (`git log --oneline -- .claude/ CLAUDE.md`) to see what changed since initial creation and why.
+1. Read existing harness files across whichever target surfaces exist: `.claude/agents/`, `.claude/skills/`, `CLAUDE.md`, and/or `.github/agents/*.agent.md`, `.github/skills/`, `.agents/skills/`, `.github/copilot-instructions.md` (Change History table).
+2. If inside a git repository, inspect harness history (`git log --oneline -- .claude/ .github/ .agents/ CLAUDE.md`) to see what changed since initial creation and why.
 3. If `_workspace/` exists, inspect recent run artifacts to observe real execution evidence:
    - Did the orchestrator actually write artifacts to the expected paths (or was it bypassed / dead code)?
    - Did outputs match the schema and quality standards defined in the skills?
@@ -60,7 +60,7 @@ Initial Harness ──▶ Real Project Runs ──▶ Current Harness
 
 ### Phase 4: Update History & Validate
 
-1. Append a row to the `CLAUDE.md` **Change History** table:
+1. Append a row to the **Change History** table in `CLAUDE.md` and/or `.github/copilot-instructions.md`:
 
 ```markdown
 **Change History:**
@@ -69,9 +69,9 @@ Initial Harness ──▶ Real Project Runs ──▶ Current Harness
 | 2026-11-30 | Add section-budget criteria | skills/report-writer | Reports were overly verbose in intro |
 ```
 
-2. Validate modified file structure (YAML frontmatter, relative links, agent/skill name references).
+2. Validate modified file structure (YAML frontmatter, relative links, agent/skill name references, and `.agent.md` `handoffs:` / `tools:` if targeting VS Code Copilot).
 3. If any `description` changed, test with at least 3 should-trigger and 3 near-miss boundary queries.
-4. Confirm `CLAUDE.md` matches the actual files on disk.
+4. Confirm `CLAUDE.md` and/or `.github/copilot-instructions.md` matches the actual files on disk.
 
 ### Phase 5: Evolution Report
 

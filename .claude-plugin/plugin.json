@@ -1,7 +1,7 @@
 {
   "name": "harness-kit",
-  "description": "Team-architecture factory for Claude Code — turns a domain description into an agent team and the skills they use, with three native execution modes (Workflow orchestration, persistent named-agent collaboration, sub-agent delegation), six team-architecture patterns, and workflow-native quality patterns.",
-  "version": "0.0.1",
+  "description": "Team-architecture factory for Claude Code and VS Code GitHub Copilot — turns a domain description into an agent team, handoffs, and modular skills, with three native Claude Code execution modes plus VS Code .agent.md / subagent / handoff adapters.",
+  "version": "0.0.2",
   "author": {
     "name": "heraclex",
     "url": "https://github.com/heraclex"

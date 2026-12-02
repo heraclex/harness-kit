@@ -1,18 +1,20 @@
 # harness-kit
 
 <p>
-  <img src="https://img.shields.io/badge/Version-0.0.1-brightgreen.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.0.2-brightgreen.svg" alt="Version">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License"></a>
   <img src="https://img.shields.io/badge/Claude_Code-Plugin-purple.svg" alt="Claude Code Plugin">
+  <img src="https://img.shields.io/badge/VS_Code-Copilot-007ACC.svg" alt="VS Code Copilot">
   <img src="https://img.shields.io/badge/Execution_Modes-3-teal.svg" alt="3 Execution Modes">
   <img src="https://img.shields.io/badge/Patterns-6+Quality-orange.svg" alt="Patterns">
 </p>
 
-> **harness-kit is a team-architecture factory for Claude Code.** Describe your domain in one sentence — **"build a harness for this project"** — and the plugin generates custom `.claude/agents/`, `.claude/skills/`, and a tailored orchestrator.
+> **harness-kit is a team-architecture factory for Claude Code and VS Code GitHub Copilot.** Describe your domain in one sentence — **"build a harness for this project"** — and it generates custom agents, modular skills, handoffs, and a tailored orchestrator.
 
 ## Core Features
 
-- **Modular skills & references.** Clean `harness` and `evolve` skills backed by nine structured reference guides.
+- **Dual-runtime architecture.** Generates native `.claude/agents/` + `.claude/skills/` for Claude Code, `.github/agents/*.agent.md` + `.github/skills/` + `handoffs:` for VS Code GitHub Copilot, or shared dual-target layouts (`both`).
+- **Modular skills & references.** Clean `harness` and `evolve` skills backed by ten structured reference guides (including [vscode-copilot-adapter.md](skills/harness/references/vscode-copilot-adapter.md)).
 - **Three native Claude Code execution modes:**
   1. **Workflow orchestration** — deterministic JS scripts (`pipeline()` / `parallel()` / schemas / budgets / `resumeFromRunId`) for fan-outs, verification loops, and large-scale runs.
   2. **Persistent agent collaboration** — named agents (`Agent(name:)`) + `SendMessage` + shared task lists (`TaskCreate` / `TaskUpdate`), with stage-boundary artifact freezing.
@@ -47,11 +49,29 @@ Phase 7: Maintenance — evolution via /harness-kit:evolve
 ### Via Local Marketplace (During Development)
 
 ```text
-/plugin marketplace add /Users/toanle/workspace/personal/harness-kit
+/plugin marketplace add {path/to/harness-kit}
 /plugin install harness-kit@harness-kit
 ```
 
-### As Global Skills (Manual Copy)
+### VS Code GitHub Copilot
+
+#### Option A: Native VS Code Agent Plugin
+
+Enable Agent Plugins in VS Code settings (`"chat.plugins.enabled": true`) and add `heraclex/harness-kit` to `"chat.plugins.marketplaces"` (or install from the Chat Customize / Plugins panel).
+
+#### Option B: Install into Your Project or User Copilot Folder
+
+```bash
+# Project-local (.github/skills/, .github/agents/, .github/prompts/)
+python3 scripts/install-vscode.py --target project --root /path/to/your-project
+
+# Or user-global (~/.copilot/skills/, ~/.copilot/agents/)
+python3 scripts/install-vscode.py --target user
+```
+
+Then select **`harness-architect`** in the VS Code Chat agent dropdown or run `/harness` and ask it to build a VS Code Copilot harness.
+
+### As Global Skills (Claude Code Manual Copy)
 
 ```bash
 cp -r skills/harness ~/.claude/skills/harness
@@ -89,6 +109,8 @@ The factory picks the mode from the **shape of the control flow**, not team size
 
 ## Generated Artifacts
 
+**Claude Code target:**
+
 ```text
 your-project/
 ├── .claude/
@@ -102,9 +124,25 @@ your-project/
 └── CLAUDE.md            # Minimal pointer: trigger rule + change history
 ```
 
+**VS Code GitHub Copilot target:**
+
+```text
+your-project/
+└── .github/
+    ├── copilot-instructions.md      # Minimal pointer: trigger rule + change history
+    ├── agents/                      # Custom agents with tools & handoffs
+    │   ├── domain-orchestrator.agent.md
+    │   └── domain-verifier.agent.md
+    ├── skills/                      # Or shared .agents/skills/ for dual-target repos
+    │   └── domain-build/SKILL.md
+    ├── prompts/                     # Optional slash prompts
+    │   └── domain.prompt.md
+    └── hooks/hooks.json             # Optional lifecycle guardrails
+```
+
 ## Roadmap
 
-- **v0.0.1 (Current):** Core baseline for Claude Code team architecture generation and evolution.
+- **v0.0.2 (Current):** Added VS Code GitHub Copilot multi-agent support (`vscode-copilot-adapter.md`, `harness-architect.agent.md`, prompt templates, and `install-vscode.mjs`).
 - **Next:** Add proof-based adversarial review and project verification generators, plus lightweight safety/lifecycle hooks and EDD evals.
 
 ## Attribution & License

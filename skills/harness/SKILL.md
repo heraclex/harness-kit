@@ -1,6 +1,6 @@
 ---
 name: harness
-description: "Design a project-specific agent harness: define specialized agents and the skills each agent uses. Use when the user asks to 'build a harness', 'design a harness', 'set up harness engineering', 'create an agent team', or 'architect an agent workflow', as well as when extending, auditing, inspecting, or syncing an existing harness ('audit the harness', 'check harness status', 'sync agents and skills'). For retrospectives and reflecting execution feedback into an existing harness, use the harness-kit:evolve skill."
+description: "Design a project-specific agent harness for Claude Code or VS Code GitHub Copilot: define specialized agents, handoffs, and modular skills. Use when the user asks to 'build a harness', 'design a harness', 'set up harness engineering', 'create an agent team', or 'architect an agent workflow', as well as when extending, auditing, inspecting, or syncing an existing harness ('audit the harness', 'check harness status', 'sync agents and skills'). For retrospectives and reflecting execution feedback into an existing harness, use the harness-kit:evolve skill."
 ---
 
 # Harness Kit — Agent Team & Skill Architecture
@@ -9,12 +9,12 @@ Design a harness tailored to the target project. Define each agent's role and ge
 
 ## Core Principles
 
-1. Put agent definitions in `project/.claude/agents/` and skills in `project/.claude/skills/`. Agent files define *who* does the work; skill files define *how* the work is done.
-2. Choose the execution mode from the shape of the control flow. When step order and loop conditions can be expressed in code, use **Workflow orchestration**. When specialists must exchange feedback while retaining context, use **Persistent agent collaboration**. When you only need one-shot results back, use **Sub-agent delegation**. See Phase 2 for exact selection criteria.
-3. Choose each agent's model based on task complexity, horizon, autonomy, and latency. Use `fable` for top-difficulty long-horizon autonomous planning and execution, `opus` for design, code generation, deep analysis, and cross-verification, and `sonnet` for routine operational tasks (log parsing, format conversion, simple collection). See Phase 3 for full rules.
-4. Keep `CLAUDE.md` minimal: record only the orchestrator trigger rule and change history so future sessions can discover the harness without bloating context.
-5. Continuously feed lessons from real runs back into agents, skills, and `CLAUDE.md`. Use `harness-kit:evolve` to capture execution deltas and generalize feedback.
-6. Write generated agent definitions, skills, orchestrators, and `CLAUDE.md` entries in English by default, or in the language the user explicitly requests (and match the existing file language when extending an existing harness).
+1. Put agent definitions in `project/.claude/agents/` (Claude Code) or `project/.github/agents/*.agent.md` (VS Code GitHub Copilot), and skills in `project/.claude/skills/`, `project/.github/skills/`, or shared `project/.agents/skills/`. Agent files define *who* does the work; skill files define *how* the work is done.
+2. Choose the execution mode from the shape of the control flow. On Claude Code: use **Workflow orchestration** when step order and loop conditions are expressible in code, **Persistent agent collaboration** when specialists exchange feedback with retained context, or **Sub-agent delegation** for one-shot tasks. On VS Code GitHub Copilot, compile orchestration into **subagents + `handoffs:` + `_workspace/` artifacts** per `references/vscode-copilot-adapter.md`.
+3. Choose each agent's model based on task complexity, horizon, autonomy, and latency (`fable` / `opus` / `sonnet` on Claude Code; omit `model:` or use explicit Copilot models on VS Code). See Phase 3 and `references/vscode-copilot-adapter.md` for full rules.
+4. Keep `CLAUDE.md` (and/or `.github/copilot-instructions.md`) minimal: record only the orchestrator trigger rule and change history so future sessions can discover the harness without bloating context.
+5. Continuously feed lessons from real runs back into agents, skills, and trigger pointers. Use `harness-kit:evolve` to capture execution deltas and generalize feedback.
+6. Write generated agent definitions, skills, orchestrators, and pointer entries in English by default, or in the language the user explicitly requests (and match the existing file language when extending an existing harness).
 
 ## Workflow
 
@@ -22,9 +22,9 @@ Design a harness tailored to the target project. Define each agent's role and ge
 
 Whenever this skill triggers, inspect the current workspace first:
 
-1. Read `project/.claude/agents/`, `project/.claude/skills/`, and `project/CLAUDE.md` (if present).
+1. Detect existing runtime surfaces: check `project/.claude/` (`CLAUDE.md`) and `project/.github/agents/`, `project/.github/skills/`, `project/.agents/skills/`, `project/.github/copilot-instructions.md` (if present). Determine target runtime: `claude-code`, `vscode-copilot`, or `both` (ask if unclear).
 2. Route based on the current state:
-   - **New build:** If agent or skill directories are missing or empty, run Phases 1 through 6.
+   - **New build:** If target agent or skill directories are missing or empty, run Phases 1 through 6.
    - **Extend existing harness:** If adding or modifying agents/skills in an existing harness, run only the required phases from the matrix below:
 
    | Change | Phase 1 | Phase 2 | Phase 3 | Phase 4 | Phase 5 | Phase 6 |
@@ -34,8 +34,8 @@ Whenever this skill triggers, inspect the current workspace first:
    | Change architecture/mode | Skip | Required | Affected agents only | Affected skills only | Required | Required |
 
    - **Operate / maintain:** If auditing, fixing, or syncing an existing harness, jump to Phase 7.
-3. Cross-check the actual files in `.claude/agents/` and `.claude/skills/` against `CLAUDE.md` to spot drift or mismatches.
-4. Present your audit summary and execution plan to the user and confirm before generating files.
+3. Cross-check the actual agent and skill files against `CLAUDE.md` and/or `.github/copilot-instructions.md` to spot drift or mismatches.
+4. Present your audit summary, target runtime(s), and execution plan to the user and confirm before generating files.
 
 ### Phase 1: Domain & Control-Flow Analysis
 
@@ -71,7 +71,8 @@ Decision order:
 
 Using the `Workflow` tool requires user consent: either the user asked for workflow execution directly, or they invoked a generated orchestrator skill that declares `Workflow` usage. Keep default fan-outs small (a few agents) and only scale to exhaustive/broad sweeps when the user explicitly requests thoroughness.
 
-> See `references/execution-modes.md` for concurrency caps, JSON schemas, token budgets, and resume behavior.
+> When targeting **VS Code GitHub Copilot** (or `both`), map Mode A/B/C onto subagents + `handoffs:` + `_workspace/` per `references/vscode-copilot-adapter.md`.
+> See `references/execution-modes.md` for Claude Code concurrency caps, JSON schemas, token budgets, and resume behavior.
 
 #### 2-2. Choose Team Pattern & Quality Patterns
 
@@ -230,9 +231,9 @@ File conventions:
 
 Keep default scale lean. If the user supplies a token budget (e.g., `+500k`), scale iterations using `budget.total` and `budget.remaining()`.
 
-#### 5-4. Register Minimal Pointer in `CLAUDE.md`
+#### 5-4. Register Minimal Pointer (`CLAUDE.md` / `.github/copilot-instructions.md`)
 
-Append only the trigger pointer and change-history table to `project/CLAUDE.md`:
+Append only the trigger pointer and change-history table to `project/CLAUDE.md` (Claude Code) and/or `project/.github/copilot-instructions.md` (VS Code Copilot):
 
 ````markdown
 ## Harness: {Domain Name}
@@ -300,3 +301,4 @@ Follow `references/skill-testing-guide.md`:
 - **Skill authoring guide:** `references/skill-writing-guide.md`
 - **Skill testing & A/B evaluation guide:** `references/skill-testing-guide.md`
 - **QA agent design guide:** `references/qa-agent-guide.md`
+- **VS Code GitHub Copilot adapter:** `references/vscode-copilot-adapter.md`
