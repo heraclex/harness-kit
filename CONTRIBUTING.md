@@ -1,4 +1,4 @@
-# Contributing to claude-harness-kit
+# Contributing to harness-kit
 
 Contributions are welcome. Keep things concise—follow principles rather than bloated rules.
 

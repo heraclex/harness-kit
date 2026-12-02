@@ -1,6 +1,6 @@
 ---
 name: harness
-description: "Design a project-specific agent harness: define specialized agents and the skills each agent uses. Use when the user asks to 'build a harness', 'design a harness', 'set up harness engineering', 'create an agent team', or 'architect an agent workflow', as well as when extending, auditing, inspecting, or syncing an existing harness ('audit the harness', 'check harness status', 'sync agents and skills'). For retrospectives and reflecting execution feedback into an existing harness, use the claude-harness-kit:evolve skill."
+description: "Design a project-specific agent harness: define specialized agents and the skills each agent uses. Use when the user asks to 'build a harness', 'design a harness', 'set up harness engineering', 'create an agent team', or 'architect an agent workflow', as well as when extending, auditing, inspecting, or syncing an existing harness ('audit the harness', 'check harness status', 'sync agents and skills'). For retrospectives and reflecting execution feedback into an existing harness, use the harness-kit:evolve skill."
 ---
 
 # Harness v2 — Agent Team & Skill Architecture
@@ -13,7 +13,7 @@ Design a harness tailored to the target project. Define each agent's role and ge
 2. Choose the execution mode from the shape of the control flow. When step order and loop conditions can be expressed in code, use **Workflow orchestration**. When specialists must exchange feedback while retaining context, use **Persistent agent collaboration**. When you only need one-shot results back, use **Sub-agent delegation**. See Phase 2 for exact selection criteria.
 3. Choose each agent's model based on task complexity, horizon, autonomy, and latency. Use `fable` for top-difficulty long-horizon autonomous planning and execution, `opus` for design, code generation, deep analysis, and cross-verification, and `sonnet` for routine operational tasks (log parsing, format conversion, simple collection). See Phase 3 for full rules.
 4. Keep `CLAUDE.md` minimal: record only the orchestrator trigger rule and change history so future sessions can discover the harness without bloating context.
-5. Continuously feed lessons from real runs back into agents, skills, and `CLAUDE.md`. Use `claude-harness-kit:evolve` to capture execution deltas and generalize feedback.
+5. Continuously feed lessons from real runs back into agents, skills, and `CLAUDE.md`. Use `harness-kit:evolve` to capture execution deltas and generalize feedback.
 6. Write generated agent definitions, skills, orchestrators, and `CLAUDE.md` entries in English by default, or in the language the user explicitly requests (and match the existing file language when extending an existing harness).
 
 ## Workflow
@@ -245,7 +245,7 @@ Append only the trigger pointer and change-history table to `project/CLAUDE.md`:
 **Change History:**
 | Date | Change | Target | Reason |
 |---|---|---|---|
-| {YYYY-MM-DD} | Initial setup with claude-harness-kit | All | - |
+| {YYYY-MM-DD} | Initial setup with harness-kit | All | - |
 ````
 
 Do **not** duplicate agent lists, skill lists, directory trees, or detailed instructions inside `CLAUDE.md`.
@@ -271,13 +271,13 @@ Follow `references/skill-testing-guide.md`:
 
 ### Phase 7: Operations, Maintenance & Evolution
 
-- Use **`claude-harness-kit:evolve`** when the user asks to reflect on a run, incorporate feedback, or evolve an existing harness (`"evolve the harness"`, `"reflect on this run"`).
+- Use **`harness-kit:evolve`** when the user asks to reflect on a run, incorporate feedback, or evolve an existing harness (`"evolve the harness"`, `"reflect on this run"`).
 - For direct maintenance (`"audit the harness"`, `"sync agents and skills"`):
   1. Compare `.claude/agents/`, `.claude/skills/`, orchestrators, and `CLAUDE.md` to list mismatches.
   2. Apply one incremental change at a time and re-verify immediately.
   3. Record every change in the `CLAUDE.md` Change History table.
   4. Re-run structural, trigger, and dry-run checks before finishing.
-- Proactively suggest `claude-harness-kit:evolve` whenever similar feedback repeats twice, an agent fails repeatedly for the same reason, or users keep bypassing the orchestrator manually.
+- Proactively suggest `harness-kit:evolve` whenever similar feedback repeats twice, an agent fails repeatedly for the same reason, or users keep bypassing the orchestrator manually.
 
 ## Deliverable Checklist
 

@@ -1,17 +1,17 @@
 {
-  "name": "claude-harness-kit",
+  "name": "harness-kit",
   "description": "English-first team-architecture factory for Claude Code (forked from revfactory/harness v2.1.0) — a meta-skill that turns a domain description into an agent team and the skills they use, with three native execution modes (Workflow orchestration, persistent named-agent collaboration, sub-agent delegation), six team-architecture patterns, and workflow-native quality patterns.",
   "version": "0.0.1",
   "author": {
-    "name": "toanle",
-    "url": "https://github.com/toanle"
+    "name": "heraclex",
+    "url": "https://github.com/heraclex"
   },
-  "homepage": "https://github.com/toanle/claude-harness-kit",
-  "repository": "https://github.com/toanle/claude-harness-kit",
+  "homepage": "https://github.com/heraclex/harness-kit",
+  "repository": "https://github.com/heraclex/harness-kit",
   "license": "Apache-2.0",
   "keywords": [
     "harness",
-    "claude-harness-kit",
+    "harness-kit",
     "harness-factory",
     "team-architecture-factory",
     "agent-team",

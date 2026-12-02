@@ -12,25 +12,25 @@
 
 ## Step 1 — Add the Marketplace
 
-From a local clone:
+From GitHub:
 
 ```text
-/plugin marketplace add /Users/toanle/workspace/personal/claude-harness-kit
+/plugin marketplace add https://github.com/heraclex/harness-kit
 ```
 
-Or from GitHub once pushed:
+Or from a local clone:
 
 ```text
-/plugin marketplace add <your-github-user>/claude-harness-kit
+/plugin marketplace add /Users/toanle/workspace/personal/harness-kit
 ```
 
 ## Step 2 — Install the Plugin
 
 ```text
-/plugin install claude-harness-kit@claude-harness-kit-marketplace
+/plugin install harness-kit@harness-kit
 ```
 
-**Troubleshooting:** Run `/plugin list` to confirm `claude-harness-kit` is enabled. If installed but disabled, run `/plugin enable claude-harness-kit@claude-harness-kit-marketplace`.
+**Troubleshooting:** Run `/plugin list` to confirm `harness-kit` is enabled. If installed but disabled, run `/plugin enable harness-kit@harness-kit`.
 
 ## Step 3 — Generate a Harness from One Sentence
 
@@ -67,5 +67,5 @@ The generated orchestrator skill triggers automatically and routes work through 
 
 ## Next Steps
 
-- To improve a harness after real usage: `"evolve the harness with this feedback"` -> triggers `/claude-harness-kit:evolve`.
+- To improve a harness after real usage: `"evolve the harness with this feedback"` -> triggers `/harness-kit:evolve`.
 - If a repo has legacy v1 harness artifacts: `"audit the existing harness"` -> Phase 0 proposes a clean v1-to-v2 migration ([migration-v1-to-v2.md](migration-v1-to-v2.md)).

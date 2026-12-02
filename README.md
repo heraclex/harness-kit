@@ -1,4 +1,4 @@
-# claude-harness-kit
+# harness-kit
 
 <p>
   <img src="https://img.shields.io/badge/Version-0.0.1-brightgreen.svg" alt="Version">
@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/Patterns-6+Quality-orange.svg" alt="Patterns">
 </p>
 
-> **claude-harness-kit is an English-first team-architecture factory for Claude Code.** Forked from [`revfactory/harness`](https://github.com/revfactory/harness) (`v2.1.0`), it translates the entire meta-skill and reference catalog into idiomatic English as a clean v0.0.1 baseline for adding `pstack` verification rigor and `ECC` safety/lifecycle layers.
+> **harness-kit is an English-first team-architecture factory for Claude Code.** Forked from [`revfactory/harness`](https://github.com/revfactory/harness) (`v2.1.0`), it translates the entire meta-skill and reference catalog into idiomatic English as a clean v0.0.1 baseline for adding `pstack` verification rigor and `ECC` safety/lifecycle layers.
 
 One sentence — **"build a harness for this project"** — and the plugin turns your domain description into custom `.claude/agents/`, `.claude/skills/`, and a tailored orchestrator.
 
@@ -22,7 +22,7 @@ One sentence — **"build a harness for this project"** — and the plugin turns
 - **Workflow-native quality patterns.** Adversarial majority-vote verification, perspective-split checks, judge panels, loop-until-dry, multi-angle sweeps, and completeness critics.
 - **No experimental flags.** No `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` or legacy `TeamCreate`/`TeamDelete` APIs.
 - **Task-driven model selection.** Assigns `fable`, `opus`, or `sonnet` per agent based on complexity, horizon, autonomy, and latency—never blanket-pinning every agent to a single top model.
-- **`/claude-harness-kit:evolve`.** Captures deltas between your initial and current harness, generalizes execution feedback into principles, and updates agents, skills, and `CLAUDE.md` history safely.
+- **`/harness-kit:evolve`.** Captures deltas between your initial and current harness, generalizes execution feedback into principles, and updates agents, skills, and `CLAUDE.md` history safely.
 - **v1 migration built in.** Detects legacy v1 artifacts (`TeamCreate`, `TeamDelete`, experimental flags) in Phase 0 and offers a mechanical migration path.
 
 ## Workflow
@@ -35,23 +35,23 @@ Phase 3: Agent definitions (.claude/agents/)
 Phase 4: Skill generation (.claude/skills/)
 Phase 5: Orchestration & CLAUDE.md pointer
 Phase 6: Verification & testing (structure, dry-run, A/B evals, trigger checks)
-Phase 7: Maintenance — evolution via /claude-harness-kit:evolve
+Phase 7: Maintenance — evolution via /harness-kit:evolve
 ```
 
 ## Install
 
+### Via GitHub Marketplace
+
+```text
+/plugin marketplace add https://github.com/heraclex/harness-kit
+/plugin install harness-kit@harness-kit
+```
+
 ### Via Local Marketplace (During Development)
 
 ```text
-/plugin marketplace add /Users/toanle/workspace/personal/claude-harness-kit
-/plugin install claude-harness-kit@claude-harness-kit-marketplace
-```
-
-### Via GitHub Marketplace (After Pushing)
-
-```text
-/plugin marketplace add <your-github-user>/claude-harness-kit
-/plugin install claude-harness-kit@claude-harness-kit-marketplace
+/plugin marketplace add /Users/toanle/workspace/personal/harness-kit
+/plugin install harness-kit@harness-kit
 ```
 
 ### As Global Skills (Manual Copy)

@@ -1,6 +1,6 @@
 ---
 name: evolve
-description: "Harness evolution skill. Collects execution deltas and feedback from runs of an existing harness, generalizes lessons into principles, updates agents, skills, and orchestrators, and records the change history. Use when the user asks to 'evolve the harness', 'retrospect on the harness', 'apply this feedback to the harness', 'improve the harness', or 'fix what went wrong in the last harness run'. For building a new harness or redesigning architecture/agents, use claude-harness-kit:harness."
+description: "Harness evolution skill. Collects execution deltas and feedback from runs of an existing harness, generalizes lessons into principles, updates agents, skills, and orchestrators, and records the change history. Use when the user asks to 'evolve the harness', 'retrospect on the harness', 'apply this feedback to the harness', 'improve the harness', or 'fix what went wrong in the last harness run'. For building a new harness or redesigning architecture/agents, use harness-kit:harness."
 ---
 
 # Harness Evolve — Continuous Harness Evolution
@@ -35,21 +35,21 @@ Initial Harness ──▶ Real Project Runs ──▶ Current Harness
 - The same type of correction appeared 2+ times across runs or turns.
 - An agent repeatedly failed or retried for the same root cause.
 - The user bypassed the orchestrator manually for a task it should have handled (likely trigger `description` gap).
-- Legacy v1 artifacts (`TeamCreate`, `TeamDelete`, experimental flags) remain in orchestrators -> route to the v1-to-v2 migration flow in `claude-harness-kit:harness`.
+- Legacy v1 artifacts (`TeamCreate`, `TeamDelete`, experimental flags) remain in orchestrators -> route to the v1-to-v2 migration flow in `harness-kit:harness`.
 
 ### Phase 2: Classify Feedback & Map Targets
 
 | Feedback Type | Target to Update | Example |
 |---|---|---|
 | Output quality | That agent's `SKILL.md` | "Analysis was too shallow" -> add depth/evidence criteria to skill |
-| Missing/wrong agent role | `.claude/agents/*.md` | "Needs security review too" -> route to `claude-harness-kit:harness` Phase 0 extension |
+| Missing/wrong agent role | `.claude/agents/*.md` | "Needs security review too" -> route to `harness-kit:harness` Phase 0 extension |
 | Workflow ordering | Orchestrator skill | "Run verification before formatting" -> reorder phases |
 | Team topology | Orchestrator + agents | "These two roles overlap" -> merge or adjust handoff |
 | Missed trigger | Skill `description` | "Didn't fire when I asked X" -> expand trigger phrases & examples |
 | Wrong execution mode | Orchestrator skill | "Same fan-out runs slowly in chat" -> convert to `Workflow` mode |
 | Cost / token bloat | Orchestrator + agent `model:` | "Too expensive for routine checks" -> tighten default fan-out, add `budget` check, lower routine role tier |
 
-**Scope boundary:** Adding/removing agents or changing overall architecture belongs in `claude-harness-kit:harness` (Phase 0 extension flow). `evolve` focuses on **refining and tuning the existing harness**.
+**Scope boundary:** Adding/removing agents or changing overall architecture belongs in `harness-kit:harness` (Phase 0 extension flow). `evolve` focuses on **refining and tuning the existing harness**.
 
 ### Phase 3: Generalize & Apply Changes
 
