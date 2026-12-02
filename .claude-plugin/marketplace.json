@@ -9,7 +9,7 @@
     {
       "name": "harness-kit",
       "source": "./",
-      "description": "English-first team-architecture factory for Claude Code (forked from revfactory/harness v2.1.0). Generates custom agent teams, modular skills, and multi-mode orchestrators.",
+      "description": "English-first team-architecture factory for Claude Code. Generates custom agent teams, modular skills, and multi-mode orchestrators.",
       "version": "0.0.1"
     }
   ]

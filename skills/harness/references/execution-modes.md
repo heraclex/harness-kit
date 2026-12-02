@@ -1,6 +1,6 @@
-# Execution Modes — The Three Modes of Harness v2
+# Execution Modes
 
-This guide explains the capabilities, constraints, and selection criteria for the three execution modes in Harness v2, supplementing Phase 2-1 of `SKILL.md`.
+This guide explains the capabilities, constraints, and selection criteria for the three execution modes, supplementing Phase 2-1 of `SKILL.md`.
 
 ---
 
@@ -10,7 +10,6 @@ This guide explains the capabilities, constraints, and selection criteria for th
 2. [Mode B: Persistent Agent Collaboration](#2-mode-b-persistent-agent-collaboration)
 3. [Mode C: Sub-agent Delegation](#3-mode-c-sub-agent-delegation)
 4. [Decision Tree](#4-decision-tree)
-5. [Migrating from v1 to v2](#5-migrating-from-v1-to-v2)
 
 ---
 
@@ -55,9 +54,7 @@ Run an orchestration script via the `Workflow` tool. Control flow (fan-out, loop
 
 ## 2. Mode B: Persistent Agent Collaboration
 
-Spawn named agents and coordinate them via `SendMessage` and a shared task list. This replaces legacy v1 "Agent Teams".
-
-**Key difference from v1:** `TeamCreate` and `TeamDelete` no longer exist. No explicit team object is created—any named agents spawned in the session automatically belong to one implicit collaboration group.
+Spawn named agents and coordinate them via `SendMessage` and a shared task list. Spawning named agents in a session automatically creates one implicit collaboration group with no explicit team setup or teardown required.
 
 ```text
 [Main Agent (Leader)]
@@ -120,19 +117,3 @@ Can worklist, verification criteria, and loop bounds be expressed in code upfron
 | Workflow collect -> Persistent synthesis | A -> B | Fan out large research sweep, then have persistent specialists reconcile contradictions |
 | Persistent draft -> Workflow verify | B -> A | Team drafts proposal, then Workflow runs parallel adversarial fact-checking |
 | Sub-agent scout -> Workflow run | C -> A | Scout discovers target files/items and passes `args.items` into Workflow |
-
-## 5. Migrating from v1 to v2
-
-When auditing an existing harness, replace v1 patterns according to this table:
-
-| v1 Element | Status | v2 Replacement |
-|---|---|---|
-| `TeamCreate(team_name, members)` | **Removed** | Spawn parallel `Agent(name: ...)` calls in one message |
-| `TeamDelete` / "Team cleanup" step | **Removed** | Delete step (agents finish naturally; use `TaskStop` if needed) |
-| "One active team per session" limit | **Obsolete** | Implicit session group removes this constraint |
-| `SendMessage({to: "all"})` | **Changed** | Send targeted `SendMessage` calls only to relevant peers |
-| `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` | **Unnecessary** | Remove all references from docs and scripts |
-| Blanket `model: "opus"` | **Deprecated** | Choose `fable` / `opus` / `sonnet` per task (`model-selection-guide.md`) |
-| Team-simulated large fan-outs | **Upgraded** | Convert to `Workflow` script with `pipeline()` + `schema` + resume |
-| Phase 0 `_workspace/` check | **Keep** | Keep and add `resumeFromRunId` for Workflow mode |
-| `_workspace/` naming & `CLAUDE.md` pointer | **Keep** | Keep unchanged |

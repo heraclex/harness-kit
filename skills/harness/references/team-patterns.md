@@ -1,6 +1,6 @@
 # Team Patterns, Quality Patterns & Agent Definitions
 
-Supplements Phases 2-2 and 3 of `SKILL.md`, mapping six core team topologies and workflow-native quality patterns to Harness v2 execution modes.
+Supplements Phases 2-2 and 3 of `SKILL.md`, mapping six core team topologies and workflow-native quality patterns to native execution modes.
 
 ---
 
@@ -22,27 +22,27 @@ Supplements Phases 2-2 and 3 of `SKILL.md`, mapping six core team topologies and
 ### 1-1. Pipeline
 Sequential stages where each agent's output feeds the next (`[Analyze] -> [Design] -> [Build] -> [Verify]`).
 - **Best when:** Stages strongly depend on prior outputs.
-- **Recommended v2 mode:** Use **Workflow orchestration** (`pipeline()`) whenever items and stages can be listed upfront so each item advances immediately without waiting for stragglers. Use sequential sub-agents if human sign-off is required between stages.
+- **Recommended mode:** Use **Workflow orchestration** (`pipeline()`) whenever items and stages can be listed upfront so each item advances immediately without waiting for stragglers. Use sequential sub-agents if human sign-off is required between stages.
 
 ### 1-2. Fan-out / Fan-in
 Parallel independent specialists followed by synthesis (`[Split] -> [A | B | C] -> [Merge]`).
 - **Best when:** Evaluating the same input from orthogonal angles (security, perf, tests, architecture).
-- **Recommended v2 mode:** Prefer **Workflow orchestration** (`pipeline()` with `schema`, using `parallel()` only if deduplication or global comparison requires a barrier). For small 2–4 agent investigations needing live peer sharing, use Persistent Agents.
+- **Recommended mode:** Prefer **Workflow orchestration** (`pipeline()` with `schema`, using `parallel()` only if deduplication or global comparison requires a barrier). For small 2–4 agent investigations needing live peer sharing, use Persistent Agents.
 
 ### 1-3. Expert Pool
 Route each input only to the relevant specialist (`[Triage] -> { Expert A | Expert B | Expert C }`).
 - **Best when:** Input types require distinct domain expertise.
-- **Recommended v2 mode:** **Sub-agent delegation** for one-shot answers; switch to Persistent Agents (`name:`) if follow-up dialogue is expected.
+- **Recommended mode:** **Sub-agent delegation** for one-shot answers; switch to Persistent Agents (`name:`) if follow-up dialogue is expected.
 
 ### 1-4. Producer–Reviewer
 Generator and verifier iterate up to a bounded retry limit (typically 2–3 rounds).
 - **Best when:** Output quality must meet strict criteria.
-- **Recommended v2 mode:** Use **Workflow orchestration** with adversarial verification when pass/fail rules are expressible upfront; use a **Persistent Agent pair** (`SendMessage`) when subjective critique requires retained revision context.
+- **Recommended mode:** Use **Workflow orchestration** with adversarial verification when pass/fail rules are expressible upfront; use a **Persistent Agent pair** (`SendMessage`) when subjective critique requires retained revision context.
 
 ### 1-5. Supervisor
 A central coordinator tracks state and dynamically assigns/re-balances work across workers.
 - **Best when:** Task scope evolves dynamically mid-run.
-- **Recommended v2 mode:** **Persistent Agent Collaboration** (`TaskCreate` + `SendMessage` + `TaskUpdate`). If task batches are known upfront, simplify to Workflow mode instead.
+- **Recommended mode:** **Persistent Agent Collaboration** (`TaskCreate` + `SendMessage` + `TaskUpdate`). If task batches are known upfront, simplify to Workflow mode instead.
 
 ### 1-6. Hierarchical Delegation
 Lead delegates to sub-coordinators (`[Lead] -> [Team Lead A] -> [Workers A1, A2]`).

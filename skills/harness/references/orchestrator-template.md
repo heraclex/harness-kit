@@ -1,4 +1,4 @@
-# Orchestrator Skill Templates (v2)
+# Orchestrator Skill Templates
 
 An orchestrator coordinates the team. Choose one of the three mode templates—or combine them per phase—and always include Step 0 context checks, `_workspace/` conventions, error handling, and test scenarios.
 
@@ -99,7 +99,7 @@ description: "Coordinates collaborative {domain} agents. Use for {initial trigge
 
 ## Execution Mode: Persistent Agent Collaboration
 
-No `TeamCreate` or `TeamDelete` calls—spawning named `Agent(name: ...)` instances creates an implicit session collaboration group automatically.
+Spawning named `Agent(name: ...)` instances creates an implicit session collaboration group automatically with no separate team setup or teardown needed.
 
 ## Agents
 
@@ -223,4 +223,3 @@ Label each phase with its mode and document boundary handoffs explicitly:
 - **Workflow -> Persistent:** Persist Workflow JSON into `_workspace/` and pass file paths to persistent agents.
 - **Persistent -> Workflow:** Freeze persistent outputs (Step 4) before passing their paths into `args` for a `Workflow` script.
 - Always include follow-up trigger words (`re-run`, `update`, `revise`, `refine`, `improve previous`) in `description` so the orchestrator fires on second-pass requests too.
-- Never reference v1 constructs (`TeamCreate`, `TeamDelete`, `team_name`, `to: "all"`, experimental flags).

@@ -126,7 +126,7 @@ Capture `total_tokens` and `duration_ms` immediately from sub-agent completion n
 - Aux docs like `README.md`, `CHANGELOG.md`, `INSTALLATION_GUIDE.md` inside `skills/<name>/`.
 - Scratch iteration logs or human-facing marketing copy.
 - Basic knowledge Claude already knows.
-- Legacy v1 constructs (`TeamCreate`, `TeamDelete`, experimental flags, blanket `model` pins).
+- Blanket model pins or deprecated/non-existent tool names.
 
 ## 9. Skill Reuse Design
 

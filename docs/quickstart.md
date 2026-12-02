@@ -6,7 +6,7 @@
 - Current Claude Code CLI (`claude --version`)
 - Access to this repo locally or on GitHub
 
-> Unlike v1 harnesses, **no environment variables or experimental flags are needed.** If you see `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`, that is outdated v1 documentation.
+> **No environment variables or experimental flags are needed.** `harness-kit` targets Claude Code's native multi-agent primitives out of the box.
 
 ---
 
@@ -61,11 +61,11 @@ Pass a realistic ticket-style prompt to your new team:
 claude "Ticket FIN-427: A mid-market manufacturer ($80M revenue) applied for a $5M working-capital line. Evaluate (1) credit history red flags, (2) sector concentration vs. our existing portfolio, and (3) regulatory exposure, then produce a 1-page go/no-go memo."
 ```
 
-The generated orchestrator skill triggers automatically and routes work through its designed execution mode (e.g., Producer-Reviewer or Expert Pool).
+The generated orchestrator skill triggers automatically and routes work through its designed execution mode (e.g., Producer–Reviewer or Expert Pool).
 
 **Cost note:** Multi-agent runs can consume tens to hundreds of thousands of tokens per task. Generated orchestrators keep default fan-outs conservative and only expand when you explicitly ask for "exhaustive" or "comprehensive" coverage. You can also specify a token budget in your prompt (e.g. `+500k`), which `Workflow`-mode harnesses read via `budget.remaining()`.
 
 ## Next Steps
 
 - To improve a harness after real usage: `"evolve the harness with this feedback"` -> triggers `/harness-kit:evolve`.
-- If a repo has legacy v1 harness artifacts: `"audit the existing harness"` -> Phase 0 proposes a clean v1-to-v2 migration ([migration-v1-to-v2.md](migration-v1-to-v2.md)).
+- To inspect or sync an existing project harness: `"audit the existing harness"` -> Phase 0 compares `.claude/` against `CLAUDE.md`.

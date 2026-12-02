@@ -9,7 +9,7 @@ Guidelines for designing QA agents inside a build harness, distilled from real i
 1. [Defect Patterns QA Agents Often Miss](#1-defect-patterns-qa-agents-often-miss)
 2. [Integration Coherence Verification](#2-integration-coherence-verification)
 3. [QA Agent Design Principles](#3-qa-agent-design-principles)
-4. [Workflow-Based QA (v2)](#4-workflow-based-qa-v2)
+4. [Workflow-Based QA](#4-workflow-based-qa)
 5. [Verification Checklist Template](#5-verification-checklist-template)
 6. [QA Agent Definition Template](#6-qa-agent-definition-template)
 
@@ -52,7 +52,7 @@ Every QA agent must open **both producer and consumer code side-by-side** and co
 3. **Always read both sides of every seam together.**
 4. **Run incremental QA:** Verify each module/endpoint as it finishes instead of waiting until the entire build ends.
 
-## 4. Workflow-Based QA (v2)
+## 4. Workflow-Based QA
 
 When seams can be enumerated upfront, run QA as a `Workflow` pipeline with adversarial re-verification:
 

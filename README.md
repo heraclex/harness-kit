@@ -8,27 +8,24 @@
   <img src="https://img.shields.io/badge/Patterns-6+Quality-orange.svg" alt="Patterns">
 </p>
 
-> **harness-kit is an English-first team-architecture factory for Claude Code.** Forked from [`revfactory/harness`](https://github.com/revfactory/harness) (`v2.1.0`), it translates the entire meta-skill and reference catalog into idiomatic English as a clean v0.0.1 baseline for adding `pstack` verification rigor and `ECC` safety/lifecycle layers.
+> **harness-kit is a team-architecture factory for Claude Code.** Describe your domain in one sentence — **"build a harness for this project"** — and the plugin generates custom `.claude/agents/`, `.claude/skills/`, and a tailored orchestrator.
 
-One sentence — **"build a harness for this project"** — and the plugin turns your domain description into custom `.claude/agents/`, `.claude/skills/`, and a tailored orchestrator.
+## Core Features
 
-## What Ships in v0.0.1
-
-- **English-canonical meta-skills & references.** All skills (`harness`, `evolve`), templates, and all nine reference guides translated cleanly into English with zero non-English dependencies.
+- **English-canonical skills & references.** Clean, modular `harness` and `evolve` skills backed by nine structured reference guides.
 - **Three native Claude Code execution modes:**
   1. **Workflow orchestration** — deterministic JS scripts (`pipeline()` / `parallel()` / schemas / budgets / `resumeFromRunId`) for fan-outs, verification loops, and large-scale runs.
   2. **Persistent agent collaboration** — named agents (`Agent(name:)`) + `SendMessage` + shared task lists (`TaskCreate` / `TaskUpdate`), with stage-boundary artifact freezing.
   3. **Sub-agent delegation** — lightweight one-shot parallel dispatch.
 - **Workflow-native quality patterns.** Adversarial majority-vote verification, perspective-split checks, judge panels, loop-until-dry, multi-angle sweeps, and completeness critics.
-- **No experimental flags.** No `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` or legacy `TeamCreate`/`TeamDelete` APIs.
-- **Task-driven model selection.** Assigns `fable`, `opus`, or `sonnet` per agent based on complexity, horizon, autonomy, and latency—never blanket-pinning every agent to a single top model.
-- **`/harness-kit:evolve`.** Captures deltas between your initial and current harness, generalizes execution feedback into principles, and updates agents, skills, and `CLAUDE.md` history safely.
-- **v1 migration built in.** Detects legacy v1 artifacts (`TeamCreate`, `TeamDelete`, experimental flags) in Phase 0 and offers a mechanical migration path.
+- **Zero experimental flags.** Targets Claude Code's native multi-agent primitives out of the box.
+- **Task-driven model selection.** Assigns `fable`, `opus`, or `sonnet` per agent based on complexity, horizon, autonomy, and latency—banning unjustified blanket model pins.
+- **Continuous evolution (`/harness-kit:evolve`).** Captures deltas between your initial and current harness, generalizes execution feedback into principles, and updates agents, skills, and `CLAUDE.md` history safely.
 
 ## Workflow
 
 ```text
-Phase 0: Audit existing harness (new / extend / maintain — v1 artifacts detected here)
+Phase 0: Audit existing harness (new / extend / maintain)
 Phase 1: Domain analysis (including control-flow shape of the work)
 Phase 2: Execution mode & team architecture design
 Phase 3: Agent definitions (.claude/agents/)
@@ -105,15 +102,11 @@ your-project/
 └── CLAUDE.md            # Minimal pointer: trigger rule + change history
 ```
 
-## Migrating from v1
-
-See [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md). Summary: remove `TeamCreate`/`TeamDelete`/broadcast/flag references, convert fan-outs to `Workflow` scripts, rewrite remaining collaboration with named agents + `SendMessage`, and replace blanket `model: "opus"` pins with task-appropriate tiers. Phase 0 automates this when it detects v1 artifacts.
-
 ## Roadmap
 
-- **v0.0.1 (Current):** Clean English-first fork of `revfactory/harness` v2.1.0.
-- **Next:** Decorate with proof-based adversarial review and project verification generators inspired by `pstack`, plus lightweight safety/lifecycle hooks and EDD evals inspired by `ECC`.
+- **v0.0.1 (Current):** Clean English-first baseline for Claude Code team architecture generation and evolution.
+- **Next:** Add proof-based adversarial review and project verification generators, plus lightweight safety/lifecycle hooks and EDD evals.
 
 ## Attribution & License
 
-Derived from [`revfactory/harness`](https://github.com/revfactory/harness) (`v2.1.0`, Apache-2.0). See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Licensed under Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Initially inspired by and adapted from [`revfactory/harness`](https://github.com/revfactory/harness).

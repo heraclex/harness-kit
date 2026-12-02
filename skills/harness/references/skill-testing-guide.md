@@ -9,7 +9,7 @@ Methods for validating generated skills and iterating systematically, supplement
 1. [Testing Overview](#1-testing-overview)
 2. [Writing Test Prompts](#2-writing-test-prompts)
 3. [With-Skill vs. Baseline Execution](#3-with-skill-vs-baseline-execution)
-4. [Workflow-Based Blind A/B Testing (v2)](#4-workflow-based-blind-ab-testing-v2)
+4. [Workflow-Based Blind A/B Testing](#4-workflow-based-blind-ab-testing)
 5. [Quantitative Assertion Grading](#5-quantitative-assertion-grading)
 6. [Specialized Evaluation Roles](#6-specialized-evaluation-roles)
 7. [Iterative Improvement Loop](#7-iterative-improvement-loop)
@@ -36,7 +36,7 @@ For each test prompt, launch two sub-agents in parallel in one message:
 
 Capture `total_tokens` and `duration_ms` into `timing.json` as soon as completion notifications arrive.
 
-## 4. Workflow-Based Blind A/B Testing (v2)
+## 4. Workflow-Based Blind A/B Testing
 
 When testing 3+ cases or running repeated evaluations (with user consent), automate blind A/B execution and grading via `Workflow`:
 

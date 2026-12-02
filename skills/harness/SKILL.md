@@ -3,7 +3,7 @@ name: harness
 description: "Design a project-specific agent harness: define specialized agents and the skills each agent uses. Use when the user asks to 'build a harness', 'design a harness', 'set up harness engineering', 'create an agent team', or 'architect an agent workflow', as well as when extending, auditing, inspecting, or syncing an existing harness ('audit the harness', 'check harness status', 'sync agents and skills'). For retrospectives and reflecting execution feedback into an existing harness, use the harness-kit:evolve skill."
 ---
 
-# Harness v2 — Agent Team & Skill Architecture
+# Harness Kit — Agent Team & Skill Architecture
 
 Design a harness tailored to the target project. Define each agent's role and generate the modular skills they follow.
 
@@ -34,9 +34,8 @@ Whenever this skill triggers, inspect the current workspace first:
    | Change architecture/mode | Skip | Required | Affected agents only | Affected skills only | Required | Required |
 
    - **Operate / maintain:** If auditing, fixing, or syncing an existing harness, jump to Phase 7.
-3. If existing orchestrators reference `TeamCreate`, `TeamDelete`, or `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`, flag them as legacy v1 artifacts that fail on the current runtime and propose migrating to v2 using the conversion steps in `references/execution-modes.md` ("Migrating from v1 to v2").
-4. Cross-check the actual files in `.claude/agents/` and `.claude/skills/` against `CLAUDE.md` to spot drift or mismatches.
-5. Present your audit summary and execution plan to the user and confirm before generating files.
+3. Cross-check the actual files in `.claude/agents/` and `.claude/skills/` against `CLAUDE.md` to spot drift or mismatches.
+4. Present your audit summary and execution plan to the user and confirm before generating files.
 
 ### Phase 1: Domain & Control-Flow Analysis
 
@@ -55,7 +54,7 @@ Whenever this skill triggers, inspect the current workspace first:
 
 #### 2-1. Choose Execution Mode
 
-Harness v2 targets Claude Code's three native multi-agent primitives. Select the mode per phase:
+`harness-kit` targets Claude Code's three native multi-agent primitives. Select the mode per phase:
 
 | Execution Mode | Primitives | Best For |
 |---|---|---|
@@ -258,7 +257,7 @@ Include follow-up triggers (`re-run`, `update`, `revise`, `refine`, `fix part of
 
 Follow `references/skill-testing-guide.md`:
 
-1. **Structural & reference checks:** Verify agent paths, `SKILL.md` frontmatter (`name`, `description`), matching `subagent_type`/`agentType` names, no `.claude/commands/` clutter, and zero legacy v1 artifacts (`TeamCreate`, `TeamDelete`, `team_name`, experimental flags).
+1. **Structural & reference checks:** Verify agent paths, `SKILL.md` frontmatter (`name`, `description`), matching `subagent_type`/`agentType` names, and avoid `.claude/commands/` clutter.
 2. **Mode-specific checks:**
    - Workflow: `meta` uses literals only; no `Date.now()`/`Math.random()`; `.filter(Boolean)` present; `parallel()` used only when a full barrier is needed; `phase()` titles match `meta.phases`.
    - Persistent: verify `SendMessage` paths, task dependencies, agent count, and boundary artifact freezing.
@@ -285,7 +284,6 @@ Follow `references/skill-testing-guide.md`:
 - [ ] Skills (`SKILL.md` < 500 lines) and `references/` placed in `project/.claude/skills/`.
 - [ ] Single orchestrator skill defines execution mode(s), data-passing protocol, error handling, Step 0 re-run handling, and test scenarios.
 - [ ] Per-agent `model:` chosen by task criteria with rationale comments (no blanket pinning).
-- [ ] Zero v1 artifacts (`TeamCreate`, `TeamDelete`, experimental flags).
 - [ ] Workflow scripts pass `.filter(Boolean)`, use literal `meta`, and avoid `parallel()` where `pipeline()` works.
 - [ ] No overlapping duplicate agents or skills created without checking existing ones first.
 - [ ] Skill `description` includes trigger conditions and follow-up keywords, verified with should-trigger and near-miss cases.
@@ -293,7 +291,7 @@ Follow `references/skill-testing-guide.md`:
 
 ## Reference Guides
 
-- **Execution modes & v1 migration:** `references/execution-modes.md`
+- **Execution modes:** `references/execution-modes.md`
 - **Model selection guide:** `references/model-selection-guide.md`
 - **Team patterns, quality patterns & agent definitions:** `references/team-patterns.md`
 - **Real-world team examples:** `references/team-examples.md`

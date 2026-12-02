@@ -1,6 +1,6 @@
 # Real-World Team Examples
 
-Five domain examples illustrating execution-mode selection and Harness v2 syntax. See `execution-modes.md` for mode rules and `workflow-recipes.md` for script patterns.
+Five domain examples illustrating execution-mode selection and `harness-kit` syntax. See `execution-modes.md` for mode rules and `workflow-recipes.md` for script patterns.
 
 ---
 

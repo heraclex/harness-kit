@@ -35,7 +35,6 @@ Initial Harness ──▶ Real Project Runs ──▶ Current Harness
 - The same type of correction appeared 2+ times across runs or turns.
 - An agent repeatedly failed or retried for the same root cause.
 - The user bypassed the orchestrator manually for a task it should have handled (likely trigger `description` gap).
-- Legacy v1 artifacts (`TeamCreate`, `TeamDelete`, experimental flags) remain in orchestrators -> route to the v1-to-v2 migration flow in `harness-kit:harness`.
 
 ### Phase 2: Classify Feedback & Map Targets
 
