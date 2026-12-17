@@ -24,7 +24,7 @@ From GitHub:
 Or from a local clone:
 
 ```text
-/plugin marketplace add /Users/toanle/workspace/personal/harness-kit
+/plugin marketplace add /path/to/harness-kit
 /plugin install harness-kit@harness-kit
 ```
 
@@ -35,9 +35,9 @@ Or from a local clone:
 Either enable VS Code Agent Plugins (`"chat.plugins.enabled": true` and add `heraclex/harness-kit` to `"chat.plugins.marketplaces"`), or install locally with the helper script:
 
 ```bash
-python3 /Users/toanle/workspace/personal/harness-kit/scripts/install-vscode.py --target project --root /path/to/your-project
+python3 /path/to/harness-kit/scripts/install-vscode.py --target project --root /path/to/your-project
 # Or install globally for your user profile (~/.copilot/):
-python3 /Users/toanle/workspace/personal/harness-kit/scripts/install-vscode.py --target user
+python3 /path/to/harness-kit/scripts/install-vscode.py --target user
 ```
 
 Then select **`harness-architect`** in VS Code Chat's agent picker (or type `/harness` in a project install) and specify that you are targeting VS Code Copilot (or both Claude Code and VS Code).

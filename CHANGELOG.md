@@ -2,6 +2,10 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- Use placeholder paths in the quickstart's local-clone install examples.
+
 ## [0.0.3] - 2026-12-17
 
 - Add an opt-in Python helper for long-running teams: local checkpoints, class-based
