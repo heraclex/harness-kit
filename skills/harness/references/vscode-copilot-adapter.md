@@ -149,6 +149,11 @@ Because VS Code Copilot Chat lacks Claude Code's `Workflow` JS engine and persis
 
 All quality patterns (adversarial verification, perspective-split checks, judge panels, loop-until-dry, completeness critics) still apply—orchestrated via subagent calls and `_workspace/` files instead of JS `pipeline()` calls.
 
+For an approved [long-running team](evolution-loop.md), keep the orchestrator as the only
+ledger writer. Run the project helper from the root with approved shell access, pass scoped
+briefs and evidence paths to stateless subagents, and check `status` on every handoff.
+Honor the smaller of the project and helper retry budgets. Use `send: false` at human gates.
+
 ## 6. Lifecycle Hooks (`.github/hooks/hooks.json`)
 
 When the user requests deterministic guardrails (e.g., blocking destructive shell commands, formatting on edit, checking secrets before commits), generate `.github/hooks/hooks.json`:

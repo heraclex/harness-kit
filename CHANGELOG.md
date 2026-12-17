@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.0.3] - Unreleased
+
+- Add an opt-in Python helper for long-running teams: local checkpoints, class-based
+  retry limits, scoped briefs, completion checks and bad/fixed regression replay.
+- Connect generation, QA and evolution across Claude Code and VS Code Copilot.
+  Existing teams can still evolve from reports without installing the helper.
+
 ## [0.0.2] - 2026-12-02
 
 ### Added

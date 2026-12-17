@@ -1,7 +1,7 @@
 # harness-kit
 
 <p>
-  <img src="https://img.shields.io/badge/Version-0.0.2-brightgreen.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.0.3-brightgreen.svg" alt="Version">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License"></a>
   <img src="https://img.shields.io/badge/Claude_Code-Plugin-purple.svg" alt="Claude Code Plugin">
   <img src="https://img.shields.io/badge/VS_Code-Copilot-007ACC.svg" alt="VS Code Copilot">
@@ -14,7 +14,7 @@
 ## Core Features
 
 - **Dual-runtime architecture.** Generates native `.claude/agents/` + `.claude/skills/` for Claude Code, `.github/agents/*.agent.md` + `.github/skills/` + `handoffs:` for VS Code GitHub Copilot, or shared dual-target layouts (`both`).
-- **Modular skills & references.** Clean `harness` and `evolve` skills backed by ten structured reference guides (including [vscode-copilot-adapter.md](skills/harness/references/vscode-copilot-adapter.md)).
+- **Modular skills & references.** Clean `harness` and `evolve` skills backed by structured reference guides (including [vscode-copilot-adapter.md](skills/harness/references/vscode-copilot-adapter.md)).
 - **Three native Claude Code execution modes:**
   1. **Workflow orchestration** — deterministic JS scripts (`pipeline()` / `parallel()` / schemas / budgets / `resumeFromRunId`) for fan-outs, verification loops, and large-scale runs.
   2. **Persistent agent collaboration** — named agents (`Agent(name:)`) + `SendMessage` + shared task lists (`TaskCreate` / `TaskUpdate`), with stage-boundary artifact freezing.
@@ -23,6 +23,7 @@
 - **Zero experimental flags.** Targets Claude Code's native multi-agent primitives out of the box.
 - **Task-driven model selection.** Assigns `fable`, `opus`, or `sonnet` per agent based on complexity, horizon, autonomy, and latency—banning unjustified blanket model pins.
 - **Continuous evolution (`/harness-kit:evolve`).** Captures deltas between your initial and current harness, generalizes execution feedback into principles, and updates agents, skills, and `CLAUDE.md` history safely.
+- **Optional [evidence loop](skills/harness/references/evolution-loop.md).** Long-running teams can resume from local checkpoints, recognize reworded failures by a lead-assigned class, and replace reminders with regression checks proven on bad and fixed examples. No automatic session restart or permission changes.
 
 ## Workflow
 
@@ -97,6 +98,12 @@ review the harness run and improve it
 
 See [docs/quickstart.md](docs/quickstart.md) for a 5-minute walkthrough.
 
+For multi-item delivery, ask: *"Build a milestone team with the evidence loop. Propose
+the completion command, retry limits and human approval points before writing files."*
+The [bundled helper](skills/harness/scripts/evolution.py) uses Python 3.10+ with no
+third-party packages. Run `python3 -m unittest discover -s tests -v` in this clone
+to exercise failure routing, restart, proof and installation.
+
 ### Choosing an Execution Mode
 
 | Mode | Primitive | When |
@@ -142,7 +149,7 @@ your-project/
 
 ## Roadmap
 
-- **v0.0.2 (Current):** Added VS Code GitHub Copilot multi-agent support (`vscode-copilot-adapter.md`, `harness-architect.agent.md`, prompt templates, and `install-vscode.mjs`).
+- **v0.0.3:** Optional local feedback and evolution loop for Claude Code and VS Code GitHub Copilot.
 - **Next:** Add proof-based adversarial review and project verification generators, plus lightweight safety/lifecycle hooks and EDD evals.
 
 ## Attribution & License

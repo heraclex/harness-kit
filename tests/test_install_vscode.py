@@ -1,4 +1,7 @@
 import importlib.util
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -59,6 +62,28 @@ class InstallVscodeTests(unittest.TestCase):
             self.assertTrue((temp / "skills" / "harness" / "SKILL.md").exists())
             self.assertTrue((temp / "agents" / "harness-architect.agent.md").exists())
             self.assertFalse((temp / "prompts").exists())
+
+    def test_installed_evidence_loop_survives_a_project_handoff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = install_vscode.build_install_plan("project", root=tmp)
+            install_vscode.apply_install(plan)
+            skill = root / ".github/skills/harness"
+            self.assertTrue((skill / "references/evolution-loop.md").is_file())
+            helper = root / "scripts/evolution.py"
+            helper.parent.mkdir()
+            helper.write_bytes((skill / "scripts/evolution.py").read_bytes())
+
+            def run(*args):
+                return json.loads(subprocess.check_output([sys.executable, helper, *args], cwd=root))
+
+            check = (sys.executable, "-c", "from pathlib import Path; Path('output').read_text()")
+            run("start", "M1-7", "--", *check)
+            run("fail", "M1-7", "--gate", "qa", "--class", "missing-output", "--evidence", "qa-1")
+            install_vscode.apply_uninstall(plan)
+            self.assertEqual(run("status")["items"]["M1-7"]["action"], "fix")
+            (root / "output").write_text("done", encoding="utf-8")
+            self.assertEqual(run("finish", "M1-7", "--evidence", "qa-2", "--", *check)["action"], "done")
 
 
 if __name__ == "__main__":
