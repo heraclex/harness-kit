@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="540" viewBox="0 0 900 540"
+     role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+  <title id="title">Delivery, feedback and evolution in a Harness Kit team</title>
+  <desc id="desc">Read the middle row from left to right. A lead starts or recovers an item,
+  a builder tests it, and fresh QA and review precede the original completion check.
+  Failures go up to a bounded retry loop or human escalation. At a milestone, follow
+  the bottom row from right to left: prove a regression check or keep a scoped lesson
+  for the next authorized item.</desc>
+  <rect width="900" height="540" rx="16" fill="#f6f8fb"/>
+  <rect x="10" y="10" width="880" height="146" rx="12" fill="#fff0e9"/>
+  <rect x="10" y="184" width="880" height="138" rx="12" fill="#e6efff"/>
+  <rect x="10" y="350" width="880" height="180" rx="12" fill="#e2f6ee"/>
+  <g font-size="14" font-weight="bold" letter-spacing="1.4">
+    <text x="30" y="39" fill="#9d351f">FEEDBACK  /  ON FAILURE</text>
+    <text x="30" y="212" fill="#204d96">DELIVERY  /  PER ITEM</text>
+    <text x="170" y="378" fill="#08634f">EVOLUTION  /  AT MILESTONE REVIEW</text>
+  </g>
+
+  <g stroke-width="1.3" fill="#fff">
+    <g stroke="#e2a58e">
+      <rect x="30" y="56" width="395" height="78" rx="10"/>
+      <rect x="475" y="56" width="175" height="78" rx="10"/>
+      <rect x="695" y="56" width="175" height="78" rx="10"/>
+    </g>
+    <g stroke="#90b0e4">
+      <rect x="30" y="228" width="175" height="74" rx="10"/>
+      <rect x="250" y="228" width="175" height="74" rx="10"/>
+      <rect x="475" y="228" width="175" height="74" rx="10"/>
+      <rect x="695" y="228" width="175" height="74" rx="10"/>
+    </g>
+    <g stroke="#75bca6">
+      <rect x="30" y="396" width="175" height="74" rx="10"/>
+      <rect x="250" y="396" width="175" height="74" rx="10"/>
+      <rect x="475" y="396" width="175" height="74" rx="10"/>
+      <rect x="695" y="396" width="175" height="74" rx="10"/>
+    </g>
+  </g>
+
+  <g fill="none" stroke-width="2" stroke-linejoin="round">
+    <g stroke="#2457a7">
+      <path d="M206 265H246"/>
+      <path d="M426 265H471"/>
+      <path d="M651 265H691"/>
+    </g>
+    <g stroke="#b64227">
+      <path d="M525 227V138"/>
+      <path d="M782 227V170H605V138"/>
+      <path d="M474 95H429"/>
+      <path d="M651 95H691"/>
+      <path d="M338 135V224"/>
+    </g>
+    <g stroke="#08765e">
+      <path d="M782 303V392"/>
+      <path d="M694 433H654"/>
+      <path d="M474 433H429"/>
+      <path d="M249 433H209"/>
+      <path d="M117 395V306"/>
+      <path d="M782 471V510H117V474" stroke-dasharray="5 4"/>
+    </g>
+    <path fill="#2457a7" d="M246 265l-11-6v12Z M471 265l-11-6v12Z M691 265l-11-6v12Z"/>
+    <path fill="#b64227" d="M525 138l-6 11h12Z M605 138l-6 11h12Z M429 95l11-6v12Z M691 95l-11-6v12Z M338 224l-6-11h12Z"/>
+    <path fill="#08765e" d="M782 392l-6-11h12Z M654 433l11-6v12Z M429 433l11-6v12Z M209 433l11-6v12Z M117 306l-6 11h12Z M117 474l-6 11h12Z"/>
+  </g>
+
+  <g text-anchor="middle" font-size="17" font-weight="bold" fill="#152946">
+    <text x="227" y="87">1. Fix   /   2. Test assumption   /   3. Council</text>
+    <text x="562" y="87">Record failure</text>
+    <text x="782" y="87">Escalate to owner</text>
+    <text x="117" y="259">Start or resume</text>
+    <text x="338" y="259">Build and test</text>
+    <text x="562" y="259">QA and review</text>
+    <text x="782" y="259">Run original gate</text>
+    <text x="117" y="427">Next role brief</text>
+    <text x="338" y="427">Promote check</text>
+    <text x="562" y="427">Prove the check</text>
+    <text x="782" y="427">Review repeats</text>
+  </g>
+  <g text-anchor="middle" font-size="14" fill="#3c5069">
+    <text x="227" y="112">Retry only within the approved budget</text>
+    <text x="562" y="112">Class, gate, evidence</text>
+    <text x="782" y="112">4 in class or 8 total</text>
+    <text x="117" y="283">Lead checks history</text>
+    <text x="338" y="283">Run regression tests</text>
+    <text x="562" y="283">Verify same revision</text>
+    <text x="782" y="283">Sign-off and exit 0</text>
+    <text x="117" y="451">Up to five reminders</text>
+    <text x="338" y="451">Retire the reminder</text>
+    <text x="562" y="451">Bad fails, fixed passes</text>
+    <text x="782" y="451">Choose one change</text>
+  </g>
+  <g font-size="14" font-weight="bold">
+    <g fill="#9d351f">
+      <text x="351" y="175">Retry</text>
+      <text x="455" y="175">Blocker</text>
+      <text x="639" y="161">Gate failed</text>
+    </g>
+    <g fill="#08634f">
+      <text x="130" y="341">Next approved item</text>
+      <text x="627" y="341">Milestone complete</text>
+      <text x="450" y="498" text-anchor="middle">Judgment only: keep a short rule for the affected role</text>
+    </g>
+  </g>
+</svg>
