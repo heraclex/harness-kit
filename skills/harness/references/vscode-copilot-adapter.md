@@ -154,6 +154,12 @@ ledger writer. Run the project helper from the root with approved shell access, 
 briefs and evidence paths to stateless subagents, and check `status` on every handoff.
 Honor the smaller of the project and helper retry budgets. Use `send: false` at human gates.
 
+For [M1 comparisons](evaluation-loop.md), preview `scripts/evaluation.py` from the
+installed harness skill with `--runtime vscode`. After approval, use `--handoff`
+to dispatch independent workers, then `--collect` before dispatching any judges.
+Do not give workers or judges the surrounding chat. `--runtime copilot` instead
+uses a separately signed-in GitHub Copilot CLI; never switch providers silently.
+
 ## 6. Lifecycle Hooks (`.github/hooks/hooks.json`)
 
 When the user requests deterministic guardrails (e.g., blocking destructive shell commands, formatting on edit, checking secrets before commits), generate `.github/hooks/hooks.json`:

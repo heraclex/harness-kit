@@ -38,7 +38,10 @@ Capture `total_tokens` and `duration_ms` into `timing.json` as soon as completio
 
 ## 4. Workflow-Based Blind A/B Testing
 
-When testing 3+ cases or running repeated evaluations (with user consent), automate blind A/B execution and grading via `Workflow`:
+For a repeatable comparison of **instruction revisions**, use [M1 blind evaluation](evaluation-loop.md)
+on either runtime. For Claude Code file-producing tasks, the following separate `Workflow`
+recipe illustrates fan-out with user consent. It is not an M1 verdict. Compare every
+planned case with the returned results; a missing required output or grade blocks adoption.
 
 ```javascript
 export const meta = {
@@ -129,9 +132,9 @@ const results = await pipeline(
   }
 )
 
-const mapped = results.map((grade, i) => {
-  if (!grade) return null
-  const e = args.evals[i]
+const mapped = args.evals.map((e, i) => {
+  const grade = results[i]
+  if (!grade) return { evalId: e.id, incomplete: true }
   const withSkillSlot = e.withSkillSlot === 'B' ? 'B' : 'A'
   const baselineSlot = withSkillSlot === 'A' ? 'B' : 'A'
   return {
@@ -145,9 +148,9 @@ const mapped = results.map((grade, i) => {
       reason: grade.comparison.reason,
     },
   }
-}).filter(Boolean)
+})
 
-return { results: mapped }
+return { results: mapped, incomplete: mapped.some(r => r.incomplete) }
 ```
 
 ## 5. Quantitative Assertion Grading

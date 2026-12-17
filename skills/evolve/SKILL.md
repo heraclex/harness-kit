@@ -51,6 +51,12 @@ classes. Report proposed, deferred and rejected changes with reasons.
 
 ### Phase 3: Generalize & Apply Changes
 
+For a requested M1 comparison, stage **one** change as a separate instruction snapshot
+before editing any live files. Follow [blind evaluation](../harness/references/evaluation-loop.md)
+for Claude Code or Copilot. Report the decision, failed checks, missing trials, costs and
+evidence directory. Stop after the report for evaluation-only requests, an inconclusive
+or rejected result, or pending owner approval. A win does not replace structural proof.
+
 1. **Prefer enforcement** — Make the error impossible by design or type, otherwise add a check that names the fix. If project code is out of scope, propose it to its owner; don't silently expand permissions. Reserve scoped prose for judgment.
 2. **Prove the change** — Choose success criteria first. Run the same check against a known-bad example and the fixed project; reject unrelated failures and checks that pass both. Wire it into the earliest appropriate gate. For the evidence loop use `promote` and remove duplicate prose only after proof. For judgment rules compare old vs new on held-out examples with a blind reviewer; use `lesson` only for the affected role. Mark unverified work pending.
 3. **One change at a time** — Apply changes incrementally and run Phase 4 validation after each edit so you know which change helped or hurt.

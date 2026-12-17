@@ -4,6 +4,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add opt-in M1 blind comparison of harness instructions through Claude Code
+  and GitHub Copilot CLI, with a no-spend preview, typed checks, independent
+  grading, local evidence and a VS Code Copilot handoff.
 - Use placeholder paths in the quickstart's local-clone install examples.
 
 ## [0.0.3] - 2026-12-17

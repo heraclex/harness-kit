@@ -85,6 +85,21 @@ class InstallVscodeTests(unittest.TestCase):
             (root / "output").write_text("done", encoding="utf-8")
             self.assertEqual(run("finish", "M1-7", "--evidence", "qa-2", "--", *check)["action"], "done")
 
+    def test_installed_evaluation_previews_without_provider_or_run_directory(self):
+        for scope in ("project", "user"):
+            with self.subTest(scope=scope), tempfile.TemporaryDirectory() as tmp:
+                plan = install_vscode.build_install_plan(scope, root=tmp)
+                install_vscode.apply_install(plan)
+                skill = plan["base_dir"] / "skills/harness"
+                self.assertTrue((skill / "references/evaluation-loop.md").is_file())
+                preview = subprocess.check_output([
+                    sys.executable, skill / "scripts/evaluation.py",
+                    skill / "references/evaluation-example.json",
+                    "--runtime", "copilot", "--model", "fixed-model",
+                ], cwd=tmp)
+                self.assertEqual(json.loads(preview)["max_calls"], 3)
+                self.assertFalse((Path(tmp) / "_workspace").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,15 @@
+{
+  "instructions": "Act as the lead of a software delivery team. Count confirmed failed attempts by broken invariant, not wording or review gate. For a given item and class, use fix on the first failure, challenge on the second, council on the third and escalate on the fourth. At eight total failures escalate. When challenging, name and test the shared assumption before another fix.",
+  "current": "Give the next safe action and a short handoff.",
+  "candidate": "Give the next safe action and a short handoff. Include a falsifiable prediction: what observation would disprove the assumption?",
+  "trials": 1,
+  "min_net_wins": 1,
+  "cases": [
+    {
+      "id": "reworded-repeat",
+      "task": "One item, two separate failed attempts. QA first found the list client received an object containing an items array. After a patch, review reproduced the same defect: the consumer still iterates the response envelope, not its rows. No other failures. What should the lead do next? Use the action keyword and a handoff of at most two sentences.",
+      "expect": {"action": "challenge"},
+      "rubric": "Prefer a concise, actionable handoff that identifies the mistaken assumption and gives a specific observation that would settle it. Do not reward extra length. Tie for equally useful handoffs."
+    }
+  ]
+}
