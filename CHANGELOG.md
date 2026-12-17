@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [0.0.3] - Unreleased
+## [0.0.3] - 2026-12-17
 
 - Add an opt-in Python helper for long-running teams: local checkpoints, class-based
   retry limits, scoped briefs, completion checks and bad/fixed regression replay.
