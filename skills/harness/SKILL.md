@@ -49,6 +49,7 @@ Whenever this skill triggers, inspect the current workspace first:
 4. Check for overlaps or conflicts with existing agents and skills found in Phase 0.
 5. Inspect the codebase to identify the tech stack, data models, key modules, and existing verification commands.
 6. Match your explanation depth to the user—avoid unexplained jargon when presenting proposals to non-technical stakeholders.
+7. For long-running or repeated delivery, propose the opt-in `references/evolution-loop.md` contract. Agree on the done command, budget, permissions and human stops; ordinary one-shot teams need no ledger.
 
 ### Phase 2: Execution Mode & Team Architecture Design
 
@@ -254,6 +255,10 @@ Do **not** duplicate agent lists, skill lists, directory trees, or detailed inst
 
 Include follow-up triggers (`re-run`, `update`, `revise`, `refine`, `fix part of`, `improve previous`) in the orchestrator's `description`, and check `_workspace/` (and `run_meta.json` `resumeFromRunId` in Workflow mode) in Step 0 so follow-up prompts update only the affected step instead of restarting from scratch.
 
+#### 5-6. Long-running teams (when approved)
+
+Apply `references/evolution-loop.md` to the chosen template. Have the lead own the shared ledger and execute checks outside Workflow scripts. Wire `status` and role `brief` into dispatch, class-based `fail` routing into retries and `finish` into sign-off. Preserve stricter project limits. Required failures or missing evidence override any partial-success fallback.
+
 ### Phase 6: Verification & Testing
 
 Follow `references/skill-testing-guide.md`:
@@ -268,6 +273,7 @@ Follow `references/skill-testing-guide.md`:
 4. **Trigger boundary checks:** Test 10 `should-trigger` prompts and 10 near-miss `should-NOT-trigger` boundary prompts, checking for collisions with existing skills.
 5. **Dry-run trace:** Trace step ordering, data flow, and failure fallbacks end-to-end.
 6. **Document test scenarios:** Include at least one happy-path and one failure-path scenario under `## Test Scenarios` in the orchestrator skill.
+7. **If the evidence loop is enabled:** In a disposable workspace, replay reworded findings, interrupt and resume, reject a failing completion gate, and prove a promoted check on both bad and fixed fixtures. Verify the next brief drops the replaced rule.
 
 ### Phase 7: Operations, Maintenance & Evolution
 
@@ -298,6 +304,7 @@ Follow `references/skill-testing-guide.md`:
 - **Real-world team examples:** `references/team-examples.md`
 - **Workflow script recipes & pitfalls:** `references/workflow-recipes.md`
 - **Orchestrator templates:** `references/orchestrator-template.md`
+- **Long-running feedback and evolution:** `references/evolution-loop.md`
 - **Skill authoring guide:** `references/skill-writing-guide.md`
 - **Skill testing & A/B evaluation guide:** `references/skill-testing-guide.md`
 - **QA agent design guide:** `references/qa-agent-guide.md`

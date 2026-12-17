@@ -33,6 +33,9 @@ RULES THAT MUST SURVIVE
   STOP). Never start the next milestone without my confirmation.
 - Max 2 fix loops for QA FAIL and max 2 fix loops for Reviewer FAIL, then stop
   and ask me.
+- Propose the optional evidence loop for resumable work: agree on a completion
+  command, record failures by class with repro evidence, and replay proposed
+  checks at milestone close. Keep the human stops and stricter limits above.
 - Git workflow: one branch per milestone, commits on milestone branch only,
   never touch `main`, never force-push, never push without my explicit "open PR".
 - Tooling & environment: <e.g., uv for everything; never pip/pyenv/conda;

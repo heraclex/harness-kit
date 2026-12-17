@@ -7,6 +7,12 @@ An orchestrator coordinates the team. Choose one of the three mode templates—o
 - **Template C: Sub-agent Delegation** — Independent parallel tasks returning one-shot results.
 - **Hybrid Mode** — Mix modes per phase as needed.
 
+For an approved long run, insert [the evidence loop](evolution-loop.md) into **any** template:
+recover the ledger before Step 0, dispatch scoped briefs, record proven failures before
+retrying, and gate completion before reporting success. Keep the ledger across new inputs;
+archive only run-specific artifacts and preserve evidence paths. Never skip a required gate
+when a template allows partial results. End each milestone with a review of repeat classes.
+
 ---
 
 ## Template A: Workflow Orchestration

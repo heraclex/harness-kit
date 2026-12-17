@@ -75,6 +75,23 @@ The generated orchestrator skill triggers automatically and routes work through 
 
 **Cost note:** Multi-agent runs can consume tens to hundreds of thousands of tokens per task. Generated orchestrators keep default fan-outs conservative and only expand when you explicitly ask for "exhaustive" or "comprehensive" coverage. You can also specify a token budget in your prompt (e.g. `+500k`), which `Workflow`-mode harnesses read via `budget.remaining()`.
 
+## Optional: run a milestone team across sessions
+
+Ask for the [evidence loop](../skills/harness/references/evolution-loop.md) during
+generation or extension. Agree on required checks and human stops. With the helper
+copied into your project, the lead can inspect progress and dispatch a scoped brief:
+
+```sh
+python3 scripts/evolution.py status
+python3 scripts/evolution.py brief builder
+```
+
+`status` is read-only: no history means no evidence, not a successful run. After
+an interruption, start a new session and ask the lead to reconcile the worklist with
+the ledger and reports. Continue from the recorded action, not a fresh retry budget.
+Keep `_workspace/` local across sessions. At a milestone boundary, ask `/evolve` to
+review recurring classes, prove new checks and retire redundant instructions.
+
 ## Next Steps
 
 - To improve a harness after real usage: `"evolve the harness with this feedback"` -> triggers `/harness-kit:evolve`.

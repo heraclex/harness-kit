@@ -51,6 +51,7 @@ Every QA agent must open **both producer and consumer code side-by-side** and co
 2. **Assert contract alignment, not existence:** Ask *"Does the API response shape match the hook type?"* rather than *"Does the API file exist?"*.
 3. **Always read both sides of every seam together.**
 4. **Run incremental QA:** Verify each module/endpoint as it finishes instead of waiting until the entire build ends.
+5. **For the [evidence loop](evolution-loop.md):** Reproduce blockers on the reviewed revision. Return the class, command, input, expected and actual results, exit code and evidence path to the lead. Distinguish an unavailable check from a failed assertion. Rerun promoted checks before requesting independent review; a vote cannot replace a required test.
 
 ## 4. Workflow-Based QA
 
