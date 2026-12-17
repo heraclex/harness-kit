@@ -51,6 +51,13 @@ evidence format. M6 needs M1's comparison runner, not an external model provider
 
 ### M1. Automated blind A/B evaluation
 
+- [x] Provide a [text-task runner](skills/harness/references/evaluation-loop.md)
+  for Claude Code, VS Code Copilot and Copilot CLI. Synthetic comparisons exercise the
+  runner; complete the following with held-out pilot fixtures before adoption.
+  In one native Copilot smoke test, both workers chose `challenge`. The blind
+  reviewer preferred the current two-row regression test to the proposed
+  handoff asking for a falsifiable prediction. Keep the existing instruction;
+  one pair does not establish a general advantage.
 - [ ] Run the current and candidate harness on identical isolated tasks. Fix the
   rubric, budget and acceptance threshold first. Shuffle anonymous outputs and
   grade executable assertions before asking an independent judge about quality.

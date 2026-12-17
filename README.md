@@ -38,6 +38,7 @@ approved runner must start the next session.
 - **Zero experimental flags.** Targets Claude Code's native multi-agent primitives out of the box.
 - **Task-driven model selection.** Assigns `fable`, `opus`, or `sonnet` per agent based on complexity, horizon, autonomy, and latency—banning unjustified blanket model pins.
 - **Continuous evolution (`/harness-kit:evolve`).** Captures deltas between your initial and current harness, generalizes execution feedback into principles, and updates agents, skills, and `CLAUDE.md` history safely.
+- **Opt-in blind evaluation (M1).** Compare one instruction change on identical text tasks with Claude Code, VS Code Copilot subagents or Copilot CLI. [Preview the example](docs/quickstart.md#optional-compare-two-harness-instructions) without spending quota.
 
 ## How the harness is generated
 
@@ -164,7 +165,7 @@ your-project/
 ## Roadmap
 
 The [adoption plan](PLAN.md) starts with a supervised milestone, then prioritizes
-blind A/B evaluation and automatic wake-up. It also covers independent audits,
+validating blind A/B evaluation on pilot cases and adding automatic wake-up. It also covers independent audits,
 transcript mining, cross-model review and testing which prompt instructions can
 be removed. These are planned capabilities, not defaults.
 

@@ -274,6 +274,7 @@ Follow `references/skill-testing-guide.md`:
 5. **Dry-run trace:** Trace step ordering, data flow, and failure fallbacks end-to-end.
 6. **Document test scenarios:** Include at least one happy-path and one failure-path scenario under `## Test Scenarios` in the orchestrator skill.
 7. **If the evidence loop is enabled:** In a disposable workspace, replay reworded findings, interrupt and resume, reject a failing completion gate, and prove a promoted check on both bad and fixed fixtures. Verify the next brief drops the replaced rule.
+8. **For a requested M1 comparison:** Follow [blind evaluation](references/evaluation-loop.md). Preview the frozen instruction snapshots and call budget first. Only the lead runs the approved CLI outside Workflow scripts. Report the recommendation without changing live instructions.
 
 ### Phase 7: Operations, Maintenance & Evolution
 
@@ -307,5 +308,6 @@ Follow `references/skill-testing-guide.md`:
 - **Long-running feedback and evolution:** `references/evolution-loop.md`
 - **Skill authoring guide:** `references/skill-writing-guide.md`
 - **Skill testing & A/B evaluation guide:** `references/skill-testing-guide.md`
+- **M1 blind instruction comparisons:** `references/evaluation-loop.md`
 - **QA agent design guide:** `references/qa-agent-guide.md`
 - **VS Code GitHub Copilot adapter:** `references/vscode-copilot-adapter.md`
