@@ -9,7 +9,22 @@
   <img src="https://img.shields.io/badge/Patterns-6+Quality-orange.svg" alt="Patterns">
 </p>
 
-> **harness-kit is a team-architecture factory for Claude Code and VS Code GitHub Copilot.** Describe your domain in one sentence — **"build a harness for this project"** — and it generates custom agents, modular skills, handoffs, and a tailored orchestrator.
+**harness-kit builds agent teams for Claude Code and VS Code GitHub Copilot.** Ask it to
+“build a harness for this project.” It audits the project, proposes a team for approval,
+then generates the agents, skills, handoffs and orchestrator.
+
+[Quickstart](docs/quickstart.md) · [Install](#install) · [Adoption plan](PLAN.md)
+
+## How the agent team works
+
+For a long-running project, opt into the [evidence loop](skills/harness/references/evolution-loop.md).
+Start in the middle row. The team fixes failures above it and improves the next run below it.
+
+![Team process: build, review and verify each item. Route failures to bounded retries or human escalation. At milestone review, replace reminders with proven checks.](docs/agent-team-process.svg)
+
+The lead groups failures by what broke, even when two reviewers describe it differently.
+Stricter project limits always win. A checkpoint preserves progress, but a person or an
+approved runner must start the next session.
 
 ## Core Features
 
@@ -23,17 +38,16 @@
 - **Zero experimental flags.** Targets Claude Code's native multi-agent primitives out of the box.
 - **Task-driven model selection.** Assigns `fable`, `opus`, or `sonnet` per agent based on complexity, horizon, autonomy, and latency—banning unjustified blanket model pins.
 - **Continuous evolution (`/harness-kit:evolve`).** Captures deltas between your initial and current harness, generalizes execution feedback into principles, and updates agents, skills, and `CLAUDE.md` history safely.
-- **Optional [evidence loop](skills/harness/references/evolution-loop.md).** Long-running teams can resume from local checkpoints, recognize reworded failures by a lead-assigned class, and replace reminders with regression checks proven on bad and fixed examples. No automatic session restart or permission changes.
 
-## Workflow
+## How the harness is generated
 
 ```text
 Phase 0: Audit existing harness (new / extend / maintain)
 Phase 1: Domain analysis (including control-flow shape of the work)
 Phase 2: Execution mode & team architecture design
-Phase 3: Agent definitions (.claude/agents/)
-Phase 4: Skill generation (.claude/skills/)
-Phase 5: Orchestration & CLAUDE.md pointer
+Phase 3: Agent definitions for the selected runtime
+Phase 4: Skill generation
+Phase 5: Orchestration and a minimal project instruction pointer
 Phase 6: Verification & testing (structure, dry-run, A/B evals, trigger checks)
 Phase 7: Maintenance — evolution via /harness-kit:evolve
 ```
@@ -149,8 +163,10 @@ your-project/
 
 ## Roadmap
 
-- **v0.0.3:** Optional local feedback and evolution loop for Claude Code and VS Code GitHub Copilot.
-- **Next:** Add proof-based adversarial review and project verification generators, plus lightweight safety/lifecycle hooks and EDD evals.
+The [adoption plan](PLAN.md) starts with a supervised milestone, then prioritizes
+blind A/B evaluation and automatic wake-up. It also covers independent audits,
+transcript mining, cross-model review and testing which prompt instructions can
+be removed. These are planned capabilities, not defaults.
 
 ## Attribution & License
 

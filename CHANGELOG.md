@@ -8,6 +8,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   retry limits, scoped briefs, completion checks and bad/fixed regression replay.
 - Connect generation, QA and evolution across Claude Code and VS Code Copilot.
   Existing teams can still evolve from reports without installing the helper.
+- Document the [agent team process](README.md#how-the-agent-team-works) and
+  [adoption plan](PLAN.md) for supervised and unattended runs.
 
 ## [0.0.2] - 2026-12-02
 
