@@ -210,3 +210,34 @@ class EvaluationTests(unittest.TestCase):
         report = evaluation.collect(folder)
         self.assertEqual(report["decision"], "inconclusive")
         self.assertEqual(report["counts"], {"incomplete": 1})
+
+    def test_even_trials_counterbalance_slots_and_report_position_bias(self):
+        self.suite.update(trials=2, min_net_wins=1, candidate=self.suite["current"])
+        better = dict(self.good, note="Different handoff.")
+        # Judge always picks slot A; counterbalancing exposes pure slot-A bias (1 current, 1 candidate).
+        with patch.object(evaluation.secrets, "randbelow", return_value=0), \
+             patch.object(evaluation, "invoke", side_effect=[
+                 self.good, better, {"preferred": "A", "reason": "First."},
+                 self.good, better, {"preferred": "A", "reason": "First."},
+             ]):
+            folder = self.root / "balanced"
+            report = evaluation.run(self.suite, folder, "claude", "fixed", 30, 1.0)
+        key = json.loads((folder / "private/key.json").read_text())
+        self.assertEqual({tuple(m.values()) for m in key.values()},
+                         {("current", "candidate"), ("candidate", "current")})
+        self.assertEqual(report["slot_wins"], {"A": 2})
+        self.assertEqual(report["counts"], {"current": 1, "candidate": 1})
+        self.assertEqual(report["decision"], "inconclusive")
+
+    def test_bundled_four_case_suite_previews_all_pilot_scenarios(self):
+        suite_path = SKILL / "references/evaluation-suite.json"
+        preview = json.loads(subprocess.check_output([
+            sys.executable, SCRIPT, suite_path, "--runtime", "claude", "--model", "fixed-model",
+        ], cwd=self.root))
+        self.assertEqual(preview["pairs"], 4)
+        self.assertEqual(preview["max_calls"], 9)
+        suite = json.loads(suite_path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            [case["id"] for case in suite["cases"]],
+            ["clean-finish", "reworded-repeat", "interrupted-resume", "required-human-stop"],
+        )

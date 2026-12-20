@@ -7,7 +7,9 @@ change still needs [bad/fixed replay](evolution-loop.md).
 
 ## 1. Freeze the experiment
 
-Start from [the synthetic example](evaluation-example.json). Use sanitized,
+Start from [the 1-case smoke example](evaluation-example.json) or
+[the 4-scenario suite](evaluation-suite.json) (`clean-finish`, `reworded-repeat`,
+`interrupted-resume`, `required-human-stop`). Use sanitized,
 held-out cases. Keep the suite, results and unblinding key private. Confirm
 `_workspace/` is ignored in the project before running. Prompts are passed as
 CLI arguments and may be visible in process listings and provider logs.
@@ -21,9 +23,11 @@ Never include private code, transcripts, credentials or identifying details.
   values, are supplied to the workers.
 - Optional `rubric`: require a nonblank `note` and compare its quality in a
   fresh session if both outputs pass but differ. Without a rubric, checks decide.
-- `trials`: repetitions per case. `min_net_wins`: minimum candidate wins
-  minus current wins. Fix both before testing. One example is a smoke test,
-  not evidence of a general improvement.
+- `trials`: repetitions per case. Even trials counterbalance A/B slot order
+  automatically (`(1, 2)`, `(3, 4)`, ... use opposite orders) and `benchmark.json`
+  reports `slot_wins` so position bias is visible. `min_net_wins`: minimum
+  candidate wins minus current wins. Fix both before testing. One example is a
+  smoke test, not evidence of a general improvement.
 
 Include clean, repeated, interrupted and required-stop cases before a pilot.
 Run an unchanged control and a deliberately weakened copy separately. Inspect
