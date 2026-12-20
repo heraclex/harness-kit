@@ -140,6 +140,9 @@ python3 scripts/visualizer.py --port 8765   # read-only, 127.0.0.1 only, no VS C
 See the [evidence loop](skills/harness/references/evolution-loop.md) for `--role`,
 amendments and the per-role scorecard.
 
+For app-level verification, start from the
+[verify-app template](skills/harness/references/verify-app-template.md).
+
 ### Blind A/B Evaluation (M1)
 
 Before adopting a harness instruction change, preview the experiment without spending
@@ -162,6 +165,8 @@ Live runs require explicit `--live` (Claude Code / Copilot CLI) or `--handoff`
 (VS Code Copilot) flags plus `--max-calls` and per-call limits. Even trials
 counterbalance A/B slot order and report `slot_wins` so position bias is visible.
 Incomplete trials never count as a pass, and `accept` only recommends owner review.
+Optional `must_pass` marks which `expect` fields are hard invariants; the rest are
+scored and decide a pair before any judge.
 See [evaluation-loop.md](skills/harness/references/evaluation-loop.md) for full details.
 
 ### Choosing an Execution Mode

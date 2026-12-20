@@ -10,6 +10,7 @@ must start the next session. Never install hooks, grant permissions or relax a s
   and a reproducible completion command for each item. Use a checked-in gate script
   that propagates nonzero exits and covers the project's actual acceptance criteria.
   Missing checks, skipped work and empty test selection must not count as a pass.
+  For runnable apps, a `verify-<app>` skill (`verify-app-template.md`) can be this command.
 - Use the project's existing ledger if it already implements this contract. Otherwise,
   with approval, copy `scripts/evolution.py` from the installed **harness skill** into
   project `scripts/evolution.py` without overwriting local work. Use one copy for both
@@ -162,7 +163,9 @@ exclusive `--expect-contains` when tools prefix diagnostics (for example with
 `file:line:`); either mode rejects traceback output. The bad run must exit 1–125
 with the expected diagnostic; the fixed run must exit 0 without it. The helper
 records the enforcer and removes the rule from briefs. A later recurrence is
-`regressed`, not success.
+`regressed`, not success. Test runners such as unittest and pytest print tracebacks
+for failing assertions, so they cannot be promoted directly yet; wrap the check in a
+script that prints the diagnostic without a traceback.
 
 If only judgment can help, use `lesson contract-shape --role builder --rule "..."` with
 one trigger and action (200 characters max). Never replace a broken check with prose.

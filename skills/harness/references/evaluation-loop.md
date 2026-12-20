@@ -21,6 +21,12 @@ Never include private code, transcripts, credentials or identifying details.
   Each field is checked by exact value **and** type (string, integer or boolean).
   Specify units and answer format in the task. Only field names, not expected
   values, are supplied to the workers.
+- Optional `must_pass`: a non-empty list of distinct `expect` fields that are
+  hard invariants; a candidate output failing any of them rejects the candidate.
+  The other `expect` fields are scored: when both outputs pass every hard field,
+  the one matching more scored fields wins deterministically, before any judge
+  or rubric. Omitting `must_pass` keeps every field hard. Workers never see
+  which fields are hard.
 - Optional `rubric`: require a nonblank `note` and compare its quality in a
   fresh session if both outputs pass but differ. Without a rubric, checks decide.
 - `trials`: repetitions per case. Even trials counterbalance A/B slot order
@@ -32,6 +38,15 @@ Never include private code, transcripts, credentials or identifying details.
   result is downgraded to `inconclusive`. `min_net_wins`: minimum candidate wins
   minus current wins. Fix both before testing. One example is a smoke test, not
   evidence of a general improvement.
+
+An unchanged control stays `inconclusive` even when `must_pass` fields fail;
+the reason and `hard_failures` in `benchmark.json` name the pairs, so a broken
+evaluation stays visible.
+
+For held-out incident fixtures, sanitize real incidents into decision tasks
+(no code, transcripts, credentials or identities), keep them private under the
+ignored `_workspace/`, never tune instructions against them, and publish only
+aggregate results.
 
 Include clean, repeated, interrupted and required-stop cases before a pilot.
 Run an unchanged control and a deliberately weakened copy separately. Inspect
