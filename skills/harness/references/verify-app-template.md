@@ -30,7 +30,8 @@ Start the real artifact, not a mock.
 - Command: `<exact start command>`; working dir: `<dir>`
 - Ports: `<port>` (fail if already in use; never stop unknown processes)
 - Env: `<VAR=value>` for non-secret values; name secret vars only, read from the environment
-- Readiness timeout: `<N>s`; on timeout, fail and print the last log lines
+- Readiness timeout: `<N>s`; on timeout, fail and print the last log lines after
+  redacting secrets (tokens, keys, passwords, credentials in URLs)
 - Record PID and log path in `_workspace/verify-<app>/run.json`
 
 ## Doctor
