@@ -12,6 +12,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Clarify model tiers, synthetic M1 results, held-out Pilot validation and M7
   concurrent trace-writer requirements.
 - Document the epic, sub-issue, commit and integration PR workflow for contributors.
+- Rename `PLAN.md` to `PLAN_V0.md` (kept for reference) and add `PLAN_V1.md`: keep
+  milestones M1–M7, split prerequisites into sub-milestones (M2a–M2d, M3a–M3b,
+  M4a–M4b, M1b–M1c, M7a–M7c), and add a multi-epic program runner.
 
 ## [0.0.4] - 2026-12-20
 
@@ -33,7 +36,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Connect generation, QA and evolution across Claude Code and VS Code Copilot.
   Existing teams can still evolve from reports without installing the helper.
 - Document the [agent team process](README.md#how-the-agent-team-works) and
-  [adoption plan](PLAN.md) for supervised and unattended runs.
+  [adoption plan](PLAN_V0.md) for supervised and unattended runs.
 
 ## [0.0.2] - 2026-12-02
 

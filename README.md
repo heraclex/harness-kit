@@ -13,7 +13,7 @@
 “build a harness for this project.” It audits the project, proposes a team for approval,
 then generates the agents, skills, handoffs and orchestrator.
 
-[Quickstart](docs/quickstart.md) · [Prompt template (v2)](prompt_v2.template.md) · [Install](#install) · [Adoption plan](PLAN.md)
+[Quickstart](docs/quickstart.md) · [Prompt template (v2)](prompt_v2.template.md) · [Install](#install) · [Adoption plan](PLAN_V1.md)
 
 ## How the agent team works
 
@@ -193,11 +193,12 @@ your-project/
 
 ## Roadmap
 
-The [adoption plan](PLAN.md) pairs v0.0.4's blind A/B evaluation runner (M1) with a
-supervised project pilot, then prioritizes automatic wake-up (M2), independent
-end-of-run audits (M3), transcript mining (M4), cross-model adversarial review (M5),
-prompt ablation (M6), and a standalone real-time harness and workspace visualizer
-(M7). Future milestones stay opt-in and off by default.
+The [adoption plan](PLAN_V1.md) builds on the shipped blind A/B evaluation runner (M1).
+Next come a frozen worklist with explicit approvals (M2a), a read-only workspace
+viewer (M7a) and a decision trail (M3a), then a supervised project pilot. Automatic
+wake-up (M2), independent end-of-run audits (M3), evolution mining (M4) and a
+multi-epic program runner (M2d) follow. Cross-model review (M5) and prompt ablation
+(M6) are decided from pilot data. Future milestones stay opt-in and off by default.
 
 ## Attribution & License
 

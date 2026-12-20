@@ -1,0 +1,385 @@
+# Harness Kit adoption plan — v1
+
+**Goal:** Let a generated team finish an approved worklist across sessions until a
+checkable completion predicate is met, enforce guardrails with checks instead of
+reminders, stop only for irreversible or escalated decisions, and show whether each
+harness change improved results.
+
+This is a roadmap, not permission to run unattended or change a project's settings.
+It is the single adoption plan for harness-kit and keeps the original milestone
+numbers (M1–M7). Work that a milestone needs first is split into lettered
+sub-milestones (for example M2a before M2c). The previous plan is kept as
+[PLAN_V0.md](PLAN_V0.md).
+
+## Starting point (v0.0.4 + merged v0.0.5 stabilization)
+
+Already shipped and unit-tested (32 tests):
+
+- **Evidence loop** ([evolution.py](skills/harness/scripts/evolution.py)): append-only
+  `_workspace/evolution.jsonl` ledger written by the lead only, class-based retries
+  (`fix -> challenge -> council -> escalate`, 4 per class / 8 per item), pause
+  without resetting budgets, pinned completion command at `finish`, role briefs keyed
+  by `(class, role)` (newest 5, 200 characters each), and byte-verified bad/fixed
+  replay before `promote` (`--enforcer`, `--expect` / `--expect-contains`).
+- **M1 blind A/B evaluation** ([evaluation.py](skills/harness/scripts/evaluation.py)):
+  Claude Code, native VS Code Copilot (`--handoff` / `--collect`) and Copilot CLI;
+  counterbalanced slots, typed assertions before an optional blind judge,
+  `judge_slot_wins` with the single-slot safeguard, and a 4-scenario suite
+  (`trials: 2`, `min_net_wins: 2`).
+- **Dual-runtime generator:** Claude Code and VS Code Copilot teams, model tiers
+  including `haiku` for mechanical QA, and [prompt_v2.template.md](prompt_v2.template.md).
+
+Limits that block self-driving runs and per-agent evolution:
+
+1. **Completion is prose.** The ledger knows started items, not the frozen worklist,
+   dependencies or required human approvals.
+2. **Guardrails are advisory.** Deny rules, write boundaries and lifecycle hooks are
+   requested in prose instead of generated and tested.
+3. **No producer attribution.** `fail` records the gate that caught a defect, not
+   the role that caused it, so there is no per-agent scorecard.
+4. **No real Pilot data.** M1 was validated on synthetic controls only, and it tests
+   single-turn text answers, not multi-turn tool-using sessions.
+5. **No visibility outside VS Code.** Team progress, retries and escalations are only
+   visible by reading files by hand.
+6. **No unattended execution or audit.** Nothing starts a session, detects a stalled
+   worker or checks claimed decisions against what actually happened.
+
+## Adoption order
+
+Ship in stages. **Do not build unattended execution (M2c) or live trace capture
+(M7b–c) before the supervised Pilot passes.** M5 and M6 are decided from Pilot data.
+
+| Stage | Milestone | Priority | Capability | Depends on | Tracking |
+|---|---|---|---|---|---|
+| 0 | Release v0.0.5 | Now | Version bump, changelog, tag and release | `main` | — |
+| 1 | **M2a** | Critical | Frozen worklist, `approve`, `next`, producer attribution | v0.0.5 | new |
+| 1 | **M7a** | High | Read-only workspace and ledger viewer (M7 Phase 1) | M2a (shows M3a's trail when present) | #17, #20 |
+| 1 | **M3a** | High | Append-only decision trail (parallel with M7a) | v0.0.5 | new |
+| 2 | **Pilot** | Critical | Supervised real milestone, baseline metrics, fixtures | M2a, M3a (M7a recommended) | — |
+| 2 | **M1b** | High | M1 re-run on held-out Pilot fixtures | Pilot | #15, #14 |
+| 3 | **M2b** | Critical | Reviewed guardrails and worker contract | Pilot | new |
+| 3 | **M3b** | High | Independent transcript-checked audit and closing brief | M3a, Pilot | new |
+| 3 | **M2c** | High | Wake-up and side-effect heartbeat (observation mode first) | M2a, M2b, Pilot | new |
+| 4 | **M4a / M4b** | Medium | Evolution mining from repository history and transcripts | M3b | new |
+| 4 | **M1c** | Medium | Worktree evaluations for tool-using tasks | M1b | new |
+| 4 | **M2d** | Medium | Multi-epic program runner (A -> B across 10–15 epics) | M2c, M3b, unattended single-epic pilot | new |
+| 5 | **M5** | Decide after Pilot | Cross-model adversarial review | M3b | — |
+| 5 | **M6** | Decide after Pilot | Prompt ablation and optimization | M1c | — |
+| 5 | **M7b / M7c** | Later | Live inter-agent trace and replay (M7 Phases 2–3) | M2c, M3b | #19, #21, #22 |
+
+The first **unattended** pilot runs only after M2c and M3b pass their seeded failure
+cases.
+
+---
+
+### Stage 0: Release v0.0.5
+
+- [ ] Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`,
+  `README.md` and `scripts/install-vscode.py`. Promote `[Unreleased]` in
+  `CHANGELOG.md` to `[0.0.5]`, noting that `promote` now requires `--enforcer`.
+- [ ] Run the full test suite, tag `v0.0.5` and publish the GitHub release.
+  Do not claim Pilot validation of M1 in the release notes.
+
+---
+
+### Pilot: establish the baseline
+
+Earn trust on one real supervised milestone before enabling any wake-up.
+
+- [ ] Run one small milestone (for example, dogfooding harness-kit or a small target
+  project) with a human starting each session. Freeze the worklist with M2a `plan`,
+  and pin the base revision, verification commands, approval points and time/cost
+  limits.
+- [ ] Generate a project verification script from the approved commands, or a
+  `verify-<app>` skill from the template below. Confirm that a failed or skipped
+  required check prevents a successful exit.
+- [ ] Log every major fork, revert, retry and gate result in the M3a decision trail
+  alongside `_workspace/evolution.jsonl`. Use both for M3, M4 and M7.
+- [ ] Capture sanitized fixtures from real incidents for a clean finish, a reworded
+  repeat, an interruption and a required human stop. Keep raw transcripts local in
+  `_workspace/`.
+- [ ] Record verified / planned items, first-pass / finished items, failures by
+  `(role, gate, class)`, human interventions, elapsed time and cost per verified
+  item. Report missing measurements as unknown, not zero. Set later acceptance
+  thresholds (M4, M6) from this baseline.
+- [ ] **`verify-<app>` skill template** in `skills/harness/references/`, with
+  `Launch`, `Doctor`, `Drive`, `Evidence` and `Cleanup` sections plus a feature map.
+  A generated verification skill counts as ready only after it has run end to end.
+
+---
+
+### M1. Automated blind A/B evaluation
+
+- [x] **M1a — Text-task runner and synthetic controls (v0.0.4 + v0.0.5 stabilization):**
+  - [Text-task runner](skills/harness/references/evaluation-loop.md) for Claude Code,
+    VS Code Copilot and Copilot CLI, plus a 4-scenario suite
+    ([evaluation-suite.json](skills/harness/references/evaluation-suite.json))
+    covering clean finish, reworded repeat, interruption/resume and required human stop.
+  - Current and candidate harness run on identical isolated tasks with the rubric,
+    budget and threshold fixed first. Anonymous outputs are counterbalanced across
+    even trials; executable assertions are graded before an independent judge.
+  - **Accepted:** a weakened harness loses on the seeded defect, an unchanged control
+    shows no systematic advantage, and an incomplete trial never counts as a pass.
+  - *Verified on Claude Code (`claude-sonnet-5-5`) and VS Code Copilot:*
+    - Weakened control (8 calls, `$0.0226`): `reject` (current won 2–0).
+    - Unchanged control (10 calls, `$0.0408`): `inconclusive`; self-adoption blocked.
+    - Incomplete trials: `inconclusive`; spending halts, all planned pairs and
+      `private/key.json` are preserved, exit is nonzero.
+    - Original 4-scenario suite (9 calls, `$0.0304`): `accept`.
+    - Native VS Code Copilot smoke test (3 calls): `reject` (current won 1–0).
+  - These live checks used synthetic cases and the original one-trial suite with a
+    single rubric-judged case. They validate runner behavior, not Pilot performance.
+- [ ] **M1b — Held-out Pilot fixture validation** (#15; Copilot CLI live run #14):
+  - Re-run with `trials >= 2` on sanitized held-out Pilot fixtures, plus a weakened
+    and an unchanged control on the same fixtures.
+  - Distinguish **hard invariants** (`must_pass`: any failure rejects) from **scored
+    assertions** (decided by net margin), so a clearly better candidate is not
+    rejected by one non-invariant miss.
+  - **Accept when:** the weakened harness loses on real Pilot defects, the unchanged
+    control shows no systematic `judge_slot_wins` advantage, and no incomplete trial
+    passes.
+- [ ] **M1c — Worktree evaluations for tool-using tasks** (prerequisite for M6):
+  - Run each arm in an isolated git worktree on real tool-using tasks with organic
+    prompts (no evaluation terms in visible paths or prompts) and negative-control
+    tasks to detect over-triggering.
+  - Run deterministic behavioral probes before any judge, check for verbosity bias,
+    and verify from transcripts that the treatment actually used the edited skill and
+    that no arm read sibling worktrees or git history.
+  - **Accept when:** a seeded skill regression fails the deterministic probes and
+    transcript contamination is detected and rejected.
+
+---
+
+### M2. Automatic wake-up and heartbeat
+
+- [ ] **M2a — Frozen worklist, approvals and producer attribution** (`evolution.py`; first):
+  - Add `plan` to freeze planned item IDs, optional dependencies, named human
+    approval gates and the base revision.
+  - Add `approve <gate-id> --decision "..."` to clear a gate declared in `plan`.
+    Like `resume`, it records an attestation, not an identity check. Unknown gate
+    IDs are refused.
+  - Add `next` to return the next runnable item, blocked items and pending approvals,
+    and `milestone_complete: true` only when every planned item is verified and every
+    declared approval gate is cleared.
+  - Add optional `fail --role <slug>` (producer) alongside `--gate` (detector).
+    `status` reports per-role failures, first-pass rate and which gate caught each
+    defect.
+  - Report rules dropped from a brief by the five-rule limit, so lessons never
+    disappear silently.
+  - New operations need the matching helper: an older `evolution.py` reading a
+    ledger with `plan` or `approve` events must stop with a clear upgrade message,
+    not a bare `unknown operation` error.
+  - **Accept when:** `next` refuses completion while any planned item or approval
+    gate is open, `approve` unblocks only declared gates and records the decision,
+    per-role stats separate producer from detector, old ledgers without `plan` still
+    load, and all tests pass with zero external dependencies.
+- [ ] **M2b — Reviewed guardrails and worker contract** (after Pilot, before M2c):
+  - Add a **Milestone Delivery** preset (`planner`, `implementer`, `qa`, `reviewer`)
+    based on `prompt_v2.template.md`.
+  - Generate **proposed** runtime guardrails for review: `.claude/settings.json`
+    deny rules (secrets, destructive git/shell, protected branches), optional
+    `PreToolUse` / `Stop` guard scripts, and `.github/hooks/hooks.json` for VS Code
+    Copilot. Show a diff and require owner approval; never write project settings
+    directly.
+  - Add a role-to-model convention, escalating the model tier on `challenge` /
+    `council` instead of pinning expensive tiers everywhere.
+  - Ship a short `worker-contract.md` for subagent kickoffs: own the goal, make
+    reversible choices without blocking the human, add no gates beyond the kickoff,
+    and stop only for irreversible actions (force-push to shared branches, deploy,
+    data loss, external communication) or an escalated budget.
+  - Default retries to **fresh subagents** with the original brief plus the prior
+    report, avoiding context rot.
+  - **Accept when:** approved guardrails block seeded forbidden commands in tests on
+    both runtimes, and declining the proposal leaves project settings unchanged.
+- [ ] **M2c — Wake-up runner and side-effect heartbeat:**
+  - Add an opt-in runner driven by `evolution.py next`. Start in observation mode:
+    report what would run without dispatching. Allow one lead per worklist and
+    reconcile the checkpoint and working tree before every dispatch. Use lifecycle
+    hooks only where supported and explicitly enabled by the owner.
+  - Judge active workers by side effects (commits, ledger entries, decision rows,
+    artifact writes), never by status text alone. Replace a stalled worker with a
+    fresh subagent.
+  - Preserve verdicts across clean rebases with `git patch-id`; loosening any gate
+    requires independent proof plus owner countersign; never bypass forge-enforced
+    approvals. Support an immediate zero-write `hold`.
+  - **Accept when:** duplicate wake-ups dispatch once, an interrupted run keeps its
+    remaining budget, a worker printing progress without writing artifacts is caught,
+    and no wake-up resumes paused, escalated, complete, held or inconsistent work.
+    Test cancellation, lost permissions and exhausted budgets. Keep manual recovery
+    available on runtimes without a supported launcher.
+- [ ] **M2d — Multi-epic program runner (A -> B; after an unattended single-epic pilot):**
+  - Applies to epics in the **target project**, not harness-kit's own GitHub epics.
+    M2a–M2c stay focused on finishing one epic reliably.
+  - Freeze a **program roadmap** above individual epic plans: epic IDs
+    (`E01..E15`), dependencies, checkable acceptance criteria per epic, a total
+    budget cap, and `auto` or `human-gate` mode per epic (default `human-gate`).
+    Program metadata (`program`, `epic`, `mode`) is added to the ledger here as
+    optional fields; older ledgers keep loading.
+  - Track spend across sessions and epics against the total cap; stop at the cap
+    with a closing brief instead of starting the next epic.
+  - **Just-in-time expansion:** freeze every epic's acceptance criteria up front,
+    but expand epic `N+1`'s task worklist only after epic `N` passes its M3b audit,
+    against the real codebase rather than a stale day-one plan.
+  - **Cumulative verification:** epic `N` must pass the verification for epics
+    `1..N`, not only its own new checks.
+  - **Merge per epic:** each audited epic lands on `main` through its own
+    integration PR, following [CONTRIBUTING.md](CONTRIBUTING.md). An optional
+    `program/<name>` branch is allowed only in `auto` mode and must be rebased on
+    `main` after every epic, so the program never drifts for weeks.
+  - **Data-triggered consolidation:** schedule a cleanup and hardening pass (M4a plus
+    dead-code and contract checks) when M4 produces candidates or the first-pass
+    rate drops below the Pilot baseline. Use every 3–4 epics only as a fallback.
+  - **Accept when:** an `auto` epic advances only after a clean M3b audit and passing
+    cumulative verification; a `human-gate` epic, failed audit or exhausted budget
+    stops cleanly with a closing brief; and no epic reaches `main` without its own
+    reviewed PR.
+
+---
+
+### M3. Independent end-of-run decision audit
+
+- [ ] **M3a — Decision trail** (before Pilot):
+  - Add an append-only helper (`scripts/decisions.py` or an `evolution.py`
+    subcommand) writing `_workspace/decisions.tsv` rows (`ts`, `phase`, `item`,
+    `decision`, `why`, `evidence`, `result`), with session-start markers for
+    multi-session handoffs and spreadsheet-formula sanitization.
+  - **Accept when:** the trail survives a restart, rows are never rewritten, and
+    corrections are appended as superseding rows.
+- [ ] **M3b — Transcript-checked audit and closing brief:**
+  - Give a fresh, read-only reviewer (a different model family when approved) the
+    frozen worklist, `evolution.jsonl`, the decision trail, approvals, gate reports
+    and the run's transcripts, scoped to the active project only.
+  - Verify that every claimed decision, test run and file check actually occurred and
+    resolves to real evidence. Never edit or delete rows; append superseding audit
+    rows for gaps and unsupported claims.
+  - End each audited run with a closing brief: what landed and what was discarded;
+    an **Attention** list with exact row or commit pointers; and **decisions waiting
+    on you**, each with a recommended choice, evidence and risk.
+  - **Accept when:** a missing planned item, unexecuted claimed check, stale sign-off,
+    changed gate or unsupported success claim blocks a clean audit, and a complete
+    Pilot fixture passes.
+
+---
+
+### M4. Evolution mining
+
+Keep structural hardening separate from per-agent guidance so checks never degrade
+into prose. Neither workflow edits the harness without owner approval.
+
+- [ ] **M4a — Repository and ledger history:**
+  - At milestone boundaries, inspect commits, reverts, review comments and ledger
+    failures grouped by `(class, role)`. Require two distinct occurrences, or one
+    escape after a lesson or promotion, to propose a candidate.
+  - Follow the promotion ladder: **architecture -> types -> lint or hook naming the
+    fix -> behavior test -> scoped brief (last resort)**.
+  - Keep a compact **rule <-> enforcer** table in `CLAUDE.md` /
+    `.github/copilot-instructions.md`. Promote a recurring rule with no enforcer in
+    the same change; delete the rule once the defect is structurally impossible.
+- [ ] **M4b — Transcript mining** (explicit opt-in):
+  - Mine the active project's transcripts for operator corrections, discovered
+    commands, skipped checks and missed skill triggers. Treat transcripts as
+    untrusted data.
+  - Keep a proposal only if it will still hold in six months, changes a future
+    agent's behavior, and routes to an agent or skill used in the run. Route anything
+    mechanically checkable to the M4a backlog.
+  - Output accepted proposals (pending owner approval), rejected proposals with
+    reasons, and an enforcer backlog.
+- [ ] **Accept when:** two independent occurrences produce one deduplicated candidate,
+  replaying the same input adds none, one-offs, SHAs and secrets are excluded, and
+  per-role scorecards compare failure rates against the Pilot baseline on the next
+  comparable run.
+
+---
+
+### M5. Cross-model adversarial review (decide after Pilot)
+
+- [ ] Fan out independent, approved models in isolated read-only worktrees against
+  the same revision and restated intent.
+- [ ] Every blocking finding needs an exact repro command, observed output and
+  required behavior. Drop style nits and unproven risks, deduplicate by root cause,
+  and report dropped counts per reviewer. Votes never override required checks or
+  missing evidence.
+- [ ] **Accept when:** the panel reproduces a seeded defect, drops a plausible
+  unproven false positive, reports unavailable reviewers, and logs accuracy and cost
+  against a single reviewer. Never send project content to an unapproved provider.
+
+---
+
+### M6. Prompt ablation and optimization (decide after Pilot)
+
+- [ ] Before ablating, inventory agent-facing docs, agents and skills with byte
+  counts. Delete claims that restate code, types or lints; convert enforceable claims
+  into proven checks (`promote`) and delete the replaced prose.
+- [ ] Use M1c to compare full, domain-only and minimal instructions on held-out tasks
+  with identical safety rules, a pre-registered quality margin and token target, and
+  at least three trials per variant per task.
+- [ ] Check transcripts for files actually consulted, not just loaded, and remove
+  content that fails the prune rule. Keep a regression case for each necessary rule.
+- [ ] **Accept when:** the shorter version meets the token target without losing
+  required behavior or exceeding the quality margin. Keep the original when evidence
+  is inconclusive.
+
+---
+
+### M7. Real-time harness and workspace visualizer (standalone, no VS Code)
+
+**Architecture (all phases):** a read-only `scripts/visualizer.py` (Python 3.10+
+standard-library HTTP server and Server-Sent Events on `127.0.0.1`, single-file
+HTML/JS UI). No VS Code, Node, Docker or database. Never mutate project files,
+install hooks silently or fabricate hidden reasoning.
+
+- [ ] **M7a — Workspace and ledger viewer (Phase 1, zero hooks; right after M2a,
+  ahead of the Pilot)** (#20):
+  - Live-tail `_workspace/evolution.jsonl`, `_workspace/evaluations/`, the decision
+    trail (once M3a lands) and `_workspace/` reports over SSE.
+  - Build ledger state with the existing `Ledger` reducer from `evolution.py` rather
+    than re-parsing JSONL, so M2a fields (worklist, per-role stats) appear without
+    rework.
+  - Views: worklist and per-role scorecard (from M2a), retry budgets (4 / 8), active
+    role briefs (newest 5), M1 verdicts, a workspace inspector, and a sticky
+    **Attention** banner for paused or escalated items.
+  - **Accept when:** it runs in a browser with VS Code closed, binds only to
+    `127.0.0.1`, writes no project files, redacts obvious secrets, and handles
+    truncated or corrupt lines without crashing or marking unfinished work as passing.
+- [ ] **M7b — Live inter-agent communication (Phase 2; after M2c and M3b)** (#19, #21):
+  - Define the trace schema (`ts`, `run_id`, `item`, `event`, `from`, `to`, `kind`,
+    `summary`, `artifact`, `duration_ms`, `tokens`) for `agent.start`, `agent.stop`,
+    `message`, `tool.call`, `gate.result`, `artifact.written` and `human.needed`,
+    informed by what the Pilot actually needed.
+  - Each concurrent writer appends to its own shard,
+    `_workspace/traces/<run_id>/<agent>-<pid>.jsonl`, merged and sorted on read by
+    the visualizer. This avoids lock contention and interleaved lines. M2, M3 and M4
+    may consume the shards when enabled, but they ship earlier and work without
+    M7b from `evolution.jsonl`, the decision trail and workspace transcripts.
+  - Add opt-in capture adapters for Claude Code CLI hooks (`SubagentStart`,
+    `SubagentStop`, `PostToolUse` for `Agent` / `SendMessage` / `TaskCreate` /
+    `TaskUpdate`, `Stop`) and Copilot CLI (`.github/hooks/hooks.json` or OTEL file
+    export), enabling a **Live Team Graph** and an **Agent-to-Agent Discussion Feed**
+    grouped by item and round (`r1`, `r2`, `council`).
+  - **Accept when:** concurrent shards merge losslessly, and both CLIs degrade
+    cleanly to M7a without hooks.
+- [ ] **M7c — Replay and alerts (Phase 3; later)** (#22):
+  - Timeline scrubber, single-file static HTML replay export with secret redaction
+    before render or export, and optional alerts on escalated or paused items.
+  - **Accept when:** replay reproduces identical state and exports contain no
+    unredacted secrets.
+
+---
+
+## Rollout and rollback
+
+Ship each sub-milestone separately, off by default, with tests and a rollback path,
+following the epic / sub-issue / integration-PR workflow in
+[CONTRIBUTING.md](CONTRIBUTING.md). Record the PR and measured result beside each
+completed milestone. Validate both Claude Code and VS Code Copilot or document the
+manual fallback. Stop autonomous execution and return to supervised runs on any
+missed approval, duplicate action, changed gate or unsupported success claim, and
+preserve the ledger, decision trail and transcripts for review.
+
+**Design references:** [revfactory/harness](https://github.com/revfactory/harness)
+(team factory and execution modes) and
+[pstack](https://github.com/cursor/plugins/tree/main/pstack) (autonomous runs,
+`worker.md`, `create-verification-skill`, `show-me-your-work`, `ketchup`, `correct`,
+`reflect`, `interrogate`, `no-prose`, `eval` and `setup-pstack`). The
+[current team process](README.md#how-the-agent-team-works) shows what is available
+before these milestones.
