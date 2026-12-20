@@ -61,31 +61,75 @@ def inside(path: Path, base: Path) -> bool:
         return False
 
 
-def replay_ledger(path: Path) -> dict:
-    """Replay the ledger through the reducer; stop at the first bad line and keep what was reached."""
+def reduce_events(events: list) -> evolution.Ledger:
     ledger = evolution.Ledger()
-    out = {"ledger": ledger, "events": 0, "ledger_warning": None, "ledger_error": None}
+    for event in events:
+        ledger.apply(event)
+    return ledger
+
+
+def report_of(ledger: evolution.Ledger) -> tuple[dict, dict | None]:
+    return ledger.status(), (ledger.next_report() if ledger.plan is not None else None)
+
+
+def fault(line: int, error: Exception | str) -> dict:
+    message = error if isinstance(error, str) else f"{type(error).__name__}: {error}"
+    return {"line": line, "message": message}
+
+
+def replay_ledger(path: Path) -> dict:
+    """Replay the ledger; on any problem report the state reached before the offending line.
+
+    The reducer is not assumed to be transactional, so after a failure the valid prefix is
+    replayed again into a fresh Ledger.
+    """
+    out = {"status": evolution.Ledger().status(), "next": None, "events": 0,
+           "ledger_warning": None, "ledger_error": None}
     try:
         data = path.read_bytes()
     except FileNotFoundError:
         return out
     except OSError as error:
-        out["ledger_error"] = {"line": 0, "message": f"unreadable: {error}"}
+        out["ledger_error"] = fault(0, f"unreadable: {error}")
         return out
     lines = data.split(b"\n")
     tail = lines.pop()  # bytes after the final newline: empty, or a write in progress
+    events, error = [], None
     for number, raw in enumerate(lines, 1):
         try:
             event = json.loads(raw.decode("utf-8"))
             if not isinstance(event, dict):
                 raise ValueError("event must be an object")
+        except (ValueError, UnicodeDecodeError) as problem:
+            error = fault(number, problem)
+            break
+        events.append(event)
+    if error is None and tail:
+        try:
+            if not isinstance(json.loads(tail.decode("utf-8")), dict):
+                raise ValueError("event must be an object")
+            out["ledger_warning"] = "last line has no newline yet (write in progress); not applied"
+        except (ValueError, UnicodeDecodeError):
+            error = fault(len(lines) + 1, "truncated or unparseable final line")
+
+    applied = 0
+    ledger = evolution.Ledger()
+    for event in events:
+        try:
             ledger.apply(event)
-        except Exception as error:  # noqa: BLE001 - any failure means the replay stops here
-            out["ledger_error"] = {"line": number, "message": f"{type(error).__name__}: {error}"}
-            return out
-        out["events"] = number
-    if tail:
-        out["ledger_warning"] = "ignored a final line without newline (write in progress)"
+            report_of(ledger)  # an event the reducer accepts but the reports cannot show is also bad
+        except Exception as problem:  # noqa: BLE001 - any failure means the replay stops here
+            error = fault(applied + 1, problem)
+            break
+        applied += 1
+    try:
+        ledger = reduce_events(events[:applied])
+        out["status"], out["next"] = report_of(ledger)
+    except Exception as problem:  # noqa: BLE001 - last resort: nothing reportable
+        error = error or fault(applied, problem)
+        applied = 0
+    out["events"] = applied
+    out["ledger_error"] = error
     return out
 
 
@@ -137,11 +181,10 @@ def build_state(root: Path) -> dict:
     root = Path(root)
     base = root / WORKSPACE
     replay = replay_ledger(base / "evolution.jsonl")
-    ledger = replay["ledger"]
-    status = ledger.status()
+    status = replay["status"]
     state = {
         "ledger": status,
-        "next": ledger.next_report() if ledger.plan is not None else None,
+        "next": replay["next"],
         "events": replay["events"],
         "ledger_warning": replay["ledger_warning"],
         "ledger_error": replay["ledger_error"],
@@ -149,6 +192,7 @@ def build_state(root: Path) -> dict:
                    "brief_limit": evolution.BRIEF_LIMIT},
         "roles": status.get("roles"),
         "briefs": status.get("briefs"),
+        "unattributed": status.get("unattributed"),
         "decisions": [],
         "decisions_error": None,
     }
@@ -217,7 +261,9 @@ def signature(root: Path) -> tuple:
     base = Path(root) / WORKSPACE
     files, _ = list_workspace(base)
     extra = []
-    for name in ("evolution.jsonl", "decisions.tsv"):
+    named = ["evolution.jsonl", "decisions.tsv"]
+    named += sorted(p.relative_to(base).as_posix() for p in base.glob("evaluations/*/benchmark.json"))
+    for name in named:  # watched explicitly so the listing cap cannot hide them
         try:
             info = (base / name).stat()
             extra.append((name, info.st_size, info.st_mtime_ns))
@@ -321,7 +367,7 @@ main{padding:14px 18px;display:grid;gap:14px;grid-template-columns:repeat(auto-f
 section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;max-height:420px}
 #attention{position:sticky;top:0;z-index:5;padding:8px 18px;background:var(--card);border-bottom:2px solid var(--ok)}
 #attention.alert{border-bottom-color:var(--bad)}#attention div{margin:2px 0}
-table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:3px 8px 3px 0;vertical-align:top;border-bottom:1px solid var(--line)}
+table{border-collapse:collapse;width:100%}td,th{word-break:break-word;text-align:left;padding:3px 8px 3px 0;vertical-align:top;border-bottom:1px solid var(--line)}
 .mut{color:var(--mut)}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.sup{text-decoration:line-through;opacity:.6}
 .tag{display:inline-block;padding:0 6px;border:1px solid var(--line);border-radius:9px;margin-right:4px;font-size:12px}
 .file{cursor:pointer;text-decoration:underline}pre{white-space:pre-wrap;word-break:break-word;margin:6px 0 0;max-height:260px;overflow:auto}
@@ -390,16 +436,17 @@ function render(s) {
         Object.entries(v.attempts).map(([c, a]) => c + " " + a + "/" + (lim.routes.length)).join(", "), v.evidence]})));
 
   const ro = reset("roles");
-  if (s.roles) table(ro, ["role", "scorecard"], Object.entries(s.roles).map(([k, v]) => ({cells: [k, describe(v)]})));
+  if (s.roles && Object.keys(s.roles).length)
+    table(ro, ["role", "owned", "finished", "first pass", "failures", "classes", "caught by"],
+      Object.entries(s.roles).map(([k, v]) => ({cells: [k, describe(v.owned), v.finished, v.first_pass,
+        v.failures, describe(v.classes), describe(v.caught_by)]})));
   else el("div", "No role scorecard in this ledger.", "mut", ro);
-  if (s.briefs) {
-    const b = s.briefs, list = Array.isArray(b) ? {active: b} : b;
-    Object.entries(list).forEach(([k, v]) => {
-      el("div", "Briefs " + k + (k === "active" ? " (newest " + lim.brief_limit + ")" : ""), "mut", ro);
-      (Array.isArray(v) ? v : Object.values(v)).slice(0, k === "active" ? lim.brief_limit : undefined)
-        .forEach(x => el("div", describe(x), null, ro));
-    });
-  }
+  if (s.unattributed) el("div", "Unattributed failures: " + s.unattributed, "warn", ro);
+  if (s.briefs) Object.entries(s.briefs).forEach(([role, b]) => {
+    el("div", "Briefs · " + role, "mut", ro);
+    el("div", "active (newest " + lim.brief_limit + "): " + describe(b.active || []), null, ro);
+    el("div", "dropped: " + describe(b.dropped || []), "mut", ro);
+  });
   const ve = reset("verdicts");
   table(ve, ["run", "decision", "reason", "counts", "slot wins", "judge", "calls", "cost"],
     s.verdicts.map(v => ({cells: [v.run, v.decision, v.reason, describe(v.counts), describe(v.slot_wins),

@@ -44,12 +44,38 @@ class StateTests(unittest.TestCase):
         self.assertIn(("approval", "owner-review"), [(a["kind"], a["item"]) for a in state["attention"]])
         self.assertFalse(state["next"]["milestone_complete"])
 
-    def test_truncated_last_line_warns_and_keeps_state(self):
+    def test_truncated_last_line_is_error_and_keeps_state(self):
         write_ledger(self.root, [{"op": "start", "item": "a", "check": CHECK}], raw=b'{"op": "star')
         state = visualizer.build_state(self.root)
         self.assertIn("a", state["ledger"]["items"])
+        self.assertEqual(state["ledger_error"]["line"], 2)
+        self.assertIn("ledger_error", [a["kind"] for a in state["attention"]])
+
+    def test_complete_but_unterminated_last_line_is_only_a_warning(self):
+        event = json.dumps({"op": "start", "item": "b", "check": CHECK}).encode()
+        write_ledger(self.root, [{"op": "start", "item": "a", "check": CHECK}], raw=event)
+        state = visualizer.build_state(self.root)
+        self.assertEqual(list(state["ledger"]["items"]), ["a"])
         self.assertTrue(state["ledger_warning"])
         self.assertIsNone(state["ledger_error"])
+
+    def test_rejected_finish_does_not_count_as_done(self):
+        plan = dict(PLAN, items=["a"], gates=[])
+        write_ledger(self.root, [{"op": "start", "item": "a", "check": CHECK}, plan,
+                                 {"op": "finish", "item": "a", "check": CHECK, "exit": 0, "evidence": ""}])
+        state = visualizer.build_state(self.root)
+        self.assertEqual(state["ledger_error"]["line"], 3)
+        self.assertEqual(state["ledger"]["finished"], 0)
+        self.assertNotEqual(state["ledger"]["items"]["a"]["action"], "done")
+        self.assertFalse(state["next"]["milestone_complete"])
+
+    def test_unreportable_event_is_an_error_not_a_crash(self):
+        write_ledger(self.root, [{"op": "start", "item": "a", "check": CHECK},
+                                 {"op": "start", "item": "b", "check": CHECK, "role": ["x"]}])
+        state = visualizer.build_state(self.root)
+        self.assertEqual(state["ledger_error"]["line"], 2)
+        self.assertEqual(list(state["ledger"]["items"]), ["a"])
+        json.dumps(state)
 
     def test_corrupt_middle_line_stops_replay(self):
         folder = self.root / "_workspace"
@@ -80,6 +106,18 @@ class StateTests(unittest.TestCase):
         self.assertIn("header", state["decisions_error"])
         self.assertIn("decisions_error", [a["kind"] for a in state["attention"]])
         self.assertIn("evaluations/ok/benchmark.json", [f["path"] for f in state["files"]])
+
+    def test_signature_watches_benchmarks_beyond_listing_cap(self):
+        folder = self.root / "_workspace"
+        (folder / "aaa").mkdir(parents=True)
+        for number in range(visualizer.LIST_LIMIT + 5):
+            (folder / "aaa" / f"{number:04}.txt").write_text("x")
+        (folder / "evaluations/run").mkdir(parents=True)
+        report = folder / "evaluations/run/benchmark.json"
+        report.write_text("{}")
+        before = visualizer.signature(self.root)
+        report.write_text('{"decision": "keep"}')
+        self.assertNotEqual(visualizer.signature(self.root), before)
 
     def test_missing_workspace_creates_nothing(self):
         state = visualizer.build_state(self.root)
