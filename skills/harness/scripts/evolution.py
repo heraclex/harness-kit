@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 from collections import Counter
@@ -391,9 +392,9 @@ def validate(event: dict) -> None:
         raise ValueError(f"malformed {op} event: invalid role")
     if op == "promote":
         # Legacy promote events carry neither expect_mode nor expect_test and load unchanged.
+        if ("expect_mode" in event) != ("expect_test" in event):
+            raise ValueError("malformed promote event: expect_mode and expect_test go together")
         if "expect_mode" not in event:
-            if "expect_test" in event:
-                raise ValueError("malformed promote event: expect_test without expect_mode")
             return
         mode = event["expect_mode"]
         if not isinstance(mode, str) or mode not in EXPECT_FIELDS:
@@ -401,7 +402,8 @@ def validate(event: dict) -> None:
         for other_mode, name in EXPECT_FIELDS.items():
             value = event.get(name)
             if other_mode == mode:
-                if not is_text(value) or (mode == "test" and not test_runner(value)):
+                if not is_text(value) or (mode == "test" and (
+                        test_id_error(value) or test_command_error(event["check"], value))):
                     raise ValueError(f"malformed promote event: invalid {name}")
             elif value is not None:
                 raise ValueError(f"malformed promote event: {name} contradicts {mode} mode")
@@ -484,10 +486,11 @@ def parse_args(argv: list[str]) -> dict:
                            help="expected output substring; tracebacks are rejected")
     expected.add_argument(
         "--expect-test", dest="expect_test", metavar="TEST_ID",
-        help="fully qualified unittest id (module.Class.method) or pytest nodeid "
-             "(path::test) that must be the only failure, by assertion in its body, on the "
-             "bad fixture and be reported as passed on the project; run the check in "
-             "verbose mode (unittest -v or pytest -v)")
+        help="fully qualified unittest id (module.Class.method, defined in --enforcer) "
+             "that must fail by AssertionError inside the test method on the bad fixture "
+             "and pass on the project; the check must be INTERPRETER -m unittest TEST_ID. "
+             "The helper runs the test itself and reads a structured report, not runner "
+             "output. pytest is not supported yet")
 
     split = argv.index("--") if "--" in argv else len(argv)
     event = vars(parser.parse_args(argv[:split]))
@@ -503,10 +506,9 @@ def parse_args(argv: list[str]) -> dict:
                 parser.error(f"invalid item id: {text}")
     if event["op"] in ("start", "fail") and event["role"] is None:
         del event["role"]
-    if event["op"] == "promote" and event["expect_test"] is not None and not test_runner(
+    if event["op"] == "promote" and event["expect_test"] is not None and test_id_error(
             event["expect_test"]):
-        parser.error("--expect-test needs a fully qualified id: module.Class.method "
-                     "(unittest) or path::test (pytest)")
+        parser.error(test_id_error(event["expect_test"]))
     if event["op"] == "promote":
         event["expect_mode"] = ("test" if event["expect_test"] is not None else
                                 "contains" if event["expect_contains"] is not None else "line")
@@ -540,155 +542,201 @@ def run_check(check: list[str], cwd: Path) -> subprocess.CompletedProcess:
 
 
 UNITTEST_ID = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*){2,}")
-PYTEST_ID = re.compile(r"[^:\s]+(?:::[^:\s\[]+)+(?:\[[^\n]*\])?")
-UNITTEST_RESULT = re.compile(r"(\w+) \(([\w.]+)\) \.\.\. (.*)")
-UNITTEST_HEADER = re.compile(r"(FAIL|ERROR): (.*)")
-PYTEST_SUMMARY = re.compile(r"=*\s*(\d+ \w+(?:, \d+ \w+)*) in \d+(?:\.\d+)?s\b.*")
-PYTEST_ASSERTION = ("assert", "AssertionError", "Failed:")
-RAN_NOTHING = ("Ran 0 tests", "NO TESTS RAN", "no tests ran", "collected 0 items")
-FAILURE_MARK = re.compile(
-    r"(?:FAIL:|ERROR:|FAILED\b|ERROR\b|Interrupted:)|.* \.\.\. (?:FAIL|ERROR|unexpected success)$"
-    r"|\S+::\S+ (?:FAILED|ERROR)\b")
+# Runs exactly one unittest id and reports a structured verdict on a line prefixed with a
+# nonce the helper generated; the nonce leaves argv before the test module is imported.
+RUNNER = r"""
+import importlib, inspect, json, os, sys, unittest
+nonce = sys.argv.pop(1)
+test_id = sys.argv.pop(1)
 
 
-def test_runner(test_id) -> str | None:
-    """Return the runner a fully qualified test id belongs to; bare names are ambiguous."""
+def emit(**fields):
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except Exception:
+            pass
+    os.write(1, ("\n" + nonce + json.dumps(fields) + "\n").encode())
+
+
+def name(kind):
+    return f"{kind.__module__}.{kind.__qualname__}"
+
+
+def load():
+    module_name, class_name, method_name = test_id.rsplit(".", 2)
+    module = importlib.import_module(module_name)
+    cls = getattr(module, class_name, None)
+    if not (isinstance(cls, type) and issubclass(cls, unittest.TestCase)
+            and cls.__module__ == module_name and cls.__qualname__ == class_name):
+        raise LookupError(f"{module_name}.{class_name} is not a TestCase defined there")
+    method = inspect.getattr_static(cls, method_name, None)
+    if not inspect.isfunction(method) or not method_name.startswith(
+            unittest.TestLoader.testMethodPrefix):
+        raise LookupError(f"{test_id} is not a test method")
+    loader = unittest.TestLoader()
+    suite = loader.loadTestsFromName(test_id)
+    tests = []
+
+    def flatten(item):
+        if isinstance(item, unittest.TestSuite):
+            for child in item:
+                flatten(child)
+        else:
+            tests.append(item)
+
+    flatten(suite)
+    if loader.errors or len(tests) != 1 or not isinstance(tests[0], cls) \
+            or tests[0].id() != test_id:
+        raise LookupError(f"{test_id} did not resolve to exactly one test method")
+    return module, suite, inspect.unwrap(method).__code__
+
+
+class Result(unittest.TestResult):
+    def __init__(self, code):
+        super().__init__()
+        self.code, self.events = code, []
+
+    def record(self, outcome, err=None):
+        if err is None:
+            self.events.append((outcome, None, None, None))
+            return
+        frames, tb = [], err[2]
+        while tb is not None:
+            frames.append(tb.tb_frame.f_code)
+            tb = tb.tb_next
+        self.events.append((outcome, name(err[0]), issubclass(err[0], AssertionError),
+                            self.code in frames))
+
+    def addSuccess(self, test):
+        super().addSuccess(test)
+        self.record("success")
+
+    def addFailure(self, test, err):
+        self.record("failure", err)
+        super().addFailure(test, err)
+
+    def addError(self, test, err):
+        self.record("error", err)
+        super().addError(test, err)
+
+    def addSkip(self, test, reason):
+        super().addSkip(test, reason)
+        self.record("skip")
+
+    def addExpectedFailure(self, test, err):
+        super().addExpectedFailure(test, err)
+        self.record("expected_failure")
+
+    def addUnexpectedSuccess(self, test):
+        super().addUnexpectedSuccess(test)
+        self.record("unexpected_success")
+
+    def addSubTest(self, test, subtest, err):
+        if err is not None:
+            self.record("failure" if issubclass(err[0], test.failureException) else "error", err)
+        super().addSubTest(test, subtest, err)
+
+
+try:
+    module, suite, code = load()
+except BaseException as exc:
+    emit(load_error=f"{name(type(exc))}: {exc}")
+    raise SystemExit(0)
+result = Result(code)
+suite.run(result)
+outcomes = [event[0] for event in result.events]
+failures = [event for event in result.events if event[0] == "failure"]
+if "error" in outcomes:
+    outcome = "error"
+elif failures:
+    outcome = "failure"
+elif outcomes == ["success"]:
+    outcome = "success"
+else:
+    outcome = outcomes[0] if len(set(outcomes)) == 1 else "mixed"
+emit(tests_run=result.testsRun, outcome=outcome,
+     exception=failures[0][1] if failures else None,
+     assertion=bool(failures) and all(event[2] for event in failures),
+     in_test_method=bool(failures) and all(event[3] for event in failures),
+     module_file=os.path.realpath(module.__file__ or ""))
+"""
+
+
+def test_id_error(test_id) -> str | None:
+    """Explain why a value cannot name a test for --expect-test, or return None."""
     if not isinstance(test_id, str):
-        return None
-    if PYTEST_ID.fullmatch(test_id):
-        return "pytest"
-    if UNITTEST_ID.fullmatch(test_id):
-        return "unittest"
+        return "--expect-test must be text"
+    if "::" in test_id:
+        return "--expect-test supports unittest ids only; pytest node ids are not supported yet"
+    if not UNITTEST_ID.fullmatch(test_id):
+        return "--expect-test needs a fully qualified unittest id: module.Class.method"
     return None
 
 
-def unittest_id(description: str) -> str | None:
-    """Qualified id for an exact `name (module.Class[.name])` description; subtests excluded."""
-    found = re.fullmatch(r"(\w+) \(([\w.]+)\)", description)
-    if not found:
-        return None
-    name, qualified = found.groups()
-    return qualified if qualified.endswith("." + name) else f"{qualified}.{name}"
+def test_command_error(check, test_id: str) -> str | None:
+    if not (isinstance(check, list) and len(check) == 4 and check[1:] == ["-m", "unittest", test_id]):
+        return f"with --expect-test the check must be exactly: INTERPRETER -m unittest {test_id}"
+    return None
 
 
-def final_status(lines: list[str]) -> tuple[int, str]:
-    """Return the last unittest `Ran N tests` count and the status line that follows it."""
-    for index in range(len(lines) - 1, -1, -1):
-        ran = re.match(r"Ran (\d+) tests? in ", lines[index])
-        if ran:
-            after = [line for line in lines[index + 1:] if line.strip()]
-            return int(ran.group(1)), after[0] if after else ""
-    return 0, ""
+def run_test(check: list[str], cwd: Path, test_id: str) -> dict:
+    """Run one unittest id through RUNNER; only the nonce-prefixed last report counts."""
+    nonce = f"evolution-{secrets.token_hex(16)}:"
+    run = run_check([check[0], "-c", RUNNER, nonce, test_id], cwd)
+    reports = [line[len(nonce):] for line in run.stdout.splitlines() if line.startswith(nonce)]
+    if not reports:
+        raise ValueError(f"runner produced no report (exit {run.returncode})\n{run.stdout}")
+    try:
+        report = json.loads(reports[-1])
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"runner report is not JSON: {exc}") from None
+    if not isinstance(report, dict):
+        raise ValueError("runner report is not an object")
+    if "load_error" in report:
+        raise ValueError(f"could not load {test_id}: {report['load_error']}\n{run.stdout}")
+    return report
 
 
-def pytest_counts(lines: list[str]) -> dict[str, int]:
-    for line in reversed(lines):
-        found = PYTEST_SUMMARY.fullmatch(line.strip())
-        if found:
-            return {word: int(count) for count, word in
-                    (part.split(" ") for part in found.group(1).split(", "))}
-    return {}
+def prove_test(event: dict, root: Path, bad: Path, relative: Path) -> None:
+    """Prove a unittest regression test without trusting the runner's human output.
 
-
-def check_red(output: str, test_id: str) -> None:
-    """Require that only test_id ran its body and failed by assertion, with no errors."""
-    lines = output.splitlines()
-    if any(marker in output for marker in RAN_NOTHING):
-        raise ValueError("no tests ran")
-    if test_runner(test_id) == "pytest":
-        failed = [line[len("FAILED "):] for line in lines if line.startswith("FAILED ")]
-        if len(failed) != 1:
-            raise ValueError(f"expected exactly one FAILED line, found {len(failed)}")
-        nodeid, sep, reason = failed[0].partition(" - ")
-        if nodeid != test_id:
-            raise ValueError(f"a different test failed: {nodeid}")
-        if not sep or not reason.startswith(PYTEST_ASSERTION):
-            raise ValueError("failure was not an assertion")
-        for line in lines:
-            verbose = re.match(r"(\S+::\S+) FAILED\b", line)
-            if (line.startswith(("ERROR", "Interrupted:", "FAIL:"))
-                    or re.match(r"\S+::\S+ ERROR\b", line)
-                    or (verbose and verbose.group(1) != test_id)):
-                raise ValueError(f"other failure or error reported: {line}")
-        counts = pytest_counts(lines)
-        if counts.get("failed") != 1 or any(word.startswith("error") for word in counts):
-            raise ValueError("final pytest summary must show exactly 1 failed and no errors")
-        return
-    results = [line for line in lines
-               if re.search(r" \.\.\. (?:FAIL|ERROR|unexpected success)$", line)]
-    found = UNITTEST_RESULT.fullmatch(results[0]) if len(results) == 1 else None
-    if not found or found.group(3) != "FAIL" or unittest_id(
-            f"{found.group(1)} ({found.group(2)})") != test_id:
-        raise ValueError(f"verbose result for {test_id} must be the only `... FAIL`")
-    headers = [index for index, line in enumerate(lines) if UNITTEST_HEADER.fullmatch(line)]
-    if len(headers) != 1 or not lines[headers[0]].startswith("FAIL: ") or unittest_id(
-            lines[headers[0]][len("FAIL: "):]) != test_id:
-        raise ValueError(f"expected one FAIL block for {test_id} and no ERROR blocks")
-    ran, status = final_status(lines)
-    if ran < 1 or not re.fullmatch(r"FAILED \(failures=1(?:, skipped=\d+)?\)", status):
-        raise ValueError("final unittest summary must be FAILED (failures=1)")
-    start = headers[0]
-    end = next((index for index in range(start + 2, len(lines))
-                if re.fullmatch(r"(?:=|-){20,}", lines[index])), len(lines))
-    method = test_id.rsplit(".", 1)[1]
-    if not any(re.fullmatch(rf'  File ".*", line \d+, in {method}', line)
-               for line in lines[start:end]):
-        raise ValueError(f"failure was not raised inside {method} (setUp/tearDown only?)")
-    if any(TRACEBACK in line for index, line in enumerate(lines)
-           if not start < index < end):
-        raise ValueError("traceback outside the FAIL block")
-
-
-def check_green(output: str, test_id: str) -> None:
-    """Require test_id reported as passed, a passing summary and no failure anywhere."""
-    lines = output.splitlines()
-    if any(marker in output for marker in RAN_NOTHING):
-        raise ValueError("no tests ran")
-    marked = next((line for line in lines if FAILURE_MARK.match(line)), None)
-    if marked is not None:
-        raise ValueError(f"failure or error reported: {marked}")
-    if test_runner(test_id) == "pytest":
-        if not any(line.startswith(test_id + " PASSED") for line in lines):
-            raise ValueError(f"{test_id} not reported as PASSED (run pytest -v)")
-        counts = pytest_counts(lines)
-        if (counts.get("passed", 0) < 1 or "failed" in counts
-                or any(word.startswith("error") for word in counts)):
-            raise ValueError("final pytest summary must show passes and no failures or errors")
-        return
-    if not any((found := UNITTEST_RESULT.fullmatch(line)) and found.group(3) == "ok"
-               and unittest_id(f"{found.group(1)} ({found.group(2)})") == test_id
-               for line in lines):
-        raise ValueError(f"{test_id} not reported as `... ok` (run unittest -v)")
-    ran, status = final_status(lines)
-    if ran < 1 or not re.fullmatch(r"OK(?: \(.*\))?", status):
-        raise ValueError("final unittest summary must be OK")
-
-
-def prove_test(event: dict, root: Path, bad: Path) -> None:
-    """Prove a unittest/pytest regression test.
-
-    Tracebacks are allowed here because both runners print one for every failing
-    assertion; crashes are still rejected because they surface as unittest ERROR
-    results or non-assertion pytest failures, and the known-bad output must show
-    the named test body failing as the only failure, with no other traceback.
+    Tracebacks in output are irrelevant here: the verdict comes from a structured
+    report, and a crash is refused because it is an error or a non-AssertionError.
     """
     test_id = event["expect_test"]
-    red = run_check(event["check"], bad)
+    problem = test_id_error(test_id) or test_command_error(event["check"], test_id)
+    if problem:
+        raise ValueError(problem)
+    if Path(*test_id.split(".")[:-2]).with_suffix(".py") != relative:
+        raise ValueError(f"{test_id} is not defined in the declared --enforcer {relative}")
+
+    def verdict(tree: Path, expect: str) -> str | None:
+        report = run_test(event["check"], tree, test_id)
+        if report.get("module_file") != str((tree / relative).resolve()):
+            return f"{test_id} loaded from {report.get('module_file')}, not the enforcer"
+        if report.get("tests_run") != 1:
+            return f"expected exactly one test to run, ran {report.get('tests_run')}"
+        if report.get("outcome") != expect:
+            return f"outcome {report.get('outcome')} (exception {report.get('exception')})"
+        if expect == "failure" and report.get("assertion") is not True:
+            return f"failure raised {report.get('exception')}, not an AssertionError"
+        if expect == "failure" and report.get("in_test_method") is not True:
+            return "failure was not raised inside the test method (setUp/tearDown?)"
+        return None
+
     try:
-        if red.returncode != 1:
-            raise ValueError("known-bad run must exit 1")
-        check_red(red.stdout, test_id)
+        problem = verdict(bad, "failure")
     except ValueError as exc:
-        raise ValueError(f"did not reproduce expected failure: exit {red.returncode}; "
-                         f"{exc}\n{red.stdout}") from None
-    green = run_check(event["check"], root)
+        problem = str(exc)
+    if problem:
+        raise ValueError(f"did not reproduce expected failure: {problem}")
     try:
-        if green.returncode:
-            raise ValueError("fixed run must exit 0")
-        check_green(green.stdout, test_id)
+        problem = verdict(root, "success")
     except ValueError as exc:
-        raise ValueError(f"fixed check did not pass: exit {green.returncode}; "
-                         f"{exc}\n{green.stdout}") from None
+        problem = str(exc)
+    if problem:
+        raise ValueError(f"fixed check did not pass: {problem}")
 
 
 def prove_enforcer(event: dict) -> None:
@@ -709,6 +757,9 @@ def prove_enforcer(event: dict) -> None:
     fixture_source = bad / relative
     if not fixture_source.is_file() or fixture_source.read_bytes() != source.read_bytes():
         raise ValueError(f"enforcer differs between project and bad fixture: {relative}")
+    if event.get("expect_test") is not None:
+        prove_test(event, root, bad, relative)
+        return
     command_uses_enforcer = False
     for argument in event["check"]:
         path = Path(argument)
@@ -719,9 +770,6 @@ def prove_enforcer(event: dict) -> None:
             break
     if not command_uses_enforcer:
         raise ValueError("--check command must invoke the declared --enforcer file")
-    if event.get("expect_test") is not None:
-        prove_test(event, root, bad)
-        return
 
     def contains_expected(output: str) -> bool:
         if TRACEBACK in output:
