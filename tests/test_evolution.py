@@ -212,6 +212,138 @@ class EvolutionTests(unittest.TestCase):
                     option, expected, "--", *CHECK, error="did not reproduce expected failure",
                 )
 
+    def unittest_enforcer(self):
+        self.start("A")
+        self.finding("A", "first report")
+        self.finish("A")
+        code = (
+            "import unittest\n"
+            "from pathlib import Path\n"
+            "if Path('broken-import').exists():\n"
+            "    raise ImportError('missing contract')\n"
+            "class T(unittest.TestCase):\n"
+            "    def test_contract(self):\n"
+            "        value = Path('result').read_text()\n"
+            "        if value == 'skip':\n"
+            "            self.skipTest('skipped')\n"
+            "        self.assertEqual(value, 'ok')\n"
+            "    def test_other(self):\n"
+            "        if Path('other-error').exists():\n"
+            "            raise RuntimeError('crash elsewhere')\n"
+        )
+        for folder in (self.root, self.root / "bad"):
+            (folder / "tests").mkdir(parents=True)
+            (folder / "tests/test_x.py").write_text(code, encoding="utf-8")
+        (self.root / "bad/result").write_text("broken", encoding="utf-8")
+        return self.root / "bad"
+
+    def promote_test(self, test_id="tests.test_x.T.test_contract", pattern="test_contract",
+                     **kwargs):
+        return self.cli(
+            "promote", "contract", "--bad", "bad", "--enforcer", "tests/test_x.py",
+            "--expect-test", test_id, "--", sys.executable, "-m", "unittest",
+            "tests/test_x.py", "-v", "-k", pattern, **kwargs,
+        )
+
+    def test_promote_accepts_failing_unittest_and_records_the_test(self):
+        self.unittest_enforcer()
+        self.assertEqual(self.promote_test()["state"], "enforced")
+        event = json.loads(self.log.read_text().splitlines()[-1])
+        self.assertEqual((event["expect_mode"], event["expect_test"]),
+                         ("test", "tests.test_x.T.test_contract"))
+        self.assertEqual(self.cli("status")["classes"]["contract"]["state"], "enforced")
+
+    def test_promote_test_mode_rejects_errors_wrong_ids_and_unproven_passes(self):
+        bad = self.unittest_enforcer()
+        before = self.log.read_bytes()
+        for test_id in ("tests.test_x.T.test_other", "test_contrac"):
+            with self.subTest(test_id=test_id):
+                self.promote_test(test_id, error="did not reproduce expected failure")
+        (bad / "result").unlink()  # FileNotFoundError inside the test is an ERROR.
+        self.promote_test(error="did not reproduce expected failure")
+        (bad / "result").write_text("broken", encoding="utf-8")
+        (bad / "broken-import").write_text("", encoding="utf-8")
+        self.promote_test(error="did not reproduce expected failure")
+        (bad / "broken-import").unlink()
+        (bad / "other-error").write_text("", encoding="utf-8")
+        self.promote_test(pattern="test_", error="did not reproduce expected failure")
+        (bad / "other-error").unlink()
+        (self.root / "result").write_text("skip", encoding="utf-8")
+        self.promote_test(error="fixed check did not pass")
+        (self.root / "result").write_text("ok", encoding="utf-8")
+        self.cli(
+            "promote", "contract", "--bad", "bad", "--enforcer", "tests/test_x.py",
+            "--expect-test", "tests.test_x.T.test_contract", "--", sys.executable, "-m",
+            "unittest", "tests/test_x.py", "-k", "test_contract",
+            error="fixed check did not pass",  # Without -v nothing proves the test ran.
+        )
+        self.assertEqual(self.log.read_bytes(), before)
+        self.promote_test()
+
+    def test_runner_report_parses_pytest_and_empty_runs(self):
+        node = "tests/test_x.py::test_contract"
+        cases = [
+            (f"{node} FAILED [100%]\nFAILED {node} - assert 'broken' == 'ok'\n"
+             "1 failed in 0.01s", {"failed": True}),
+            (f"FAILED {node} - AssertionError: no\n1 failed in 0.01s", {"failed": True}),
+            (f"FAILED {node} - RuntimeError: missing contract\n1 failed in 0.01s",
+             {"errors": True}),
+            (f"FAILED {node}\n1 failed in 0.01s", {"errors": True}),
+            (f"FAILED {node}x - assert 0\n1 failed in 0.01s", {}),
+            (f"ERROR tests/test_x.py - ImportError: boom\nInterrupted: 1 error during "
+             "collection", {"errors": True}),
+            (f"FAILED {node} - assert 0\n= 1 failed, 1 error in 0.02s =",
+             {"failed": True, "errors": True}),
+            (f"{node} PASSED [100%]\n1 passed in 0.01s", {"passed": True}),
+            (f"{node} SKIPPED (no) [100%]\n1 skipped in 0.01s", {}),
+            ("collected 0 items\n\nno tests ran in 0.01s", {"ran_nothing": True}),
+            ("collected 2 items / 2 deselected\n2 deselected in 0.01s", {}),
+            ("\nRan 0 tests in 0.000s\n\nNO TESTS RAN", {"ran_nothing": True}),
+            ("test_contract (tests.test_x.T.test_contract)\nDoc line ... ok", {"passed": True}),
+        ]
+        expected = {"failed": False, "errors": False, "passed": False, "ran_nothing": False}
+        for output, flags in cases:
+            with self.subTest(output=output):
+                test_id = "test_contract" if "Doc line" in output else node
+                self.assertEqual(evolution.runner_report(output, test_id), {**expected, **flags})
+
+    def test_replayed_promote_expectations_are_validated(self):
+        check = ["python3", "check.py"]
+        ledger = evolution.Ledger()
+        for event in (
+            {"op": "start", "item": "A", "check": check},
+            {"op": "fail", "item": "A", "gate": "qa", "category": "contract", "evidence": "x"},
+            {"op": "finish", "item": "A", "check": check, "evidence": "ok", "exit": 0},
+        ):
+            ledger.apply(event)
+        legacy = {"op": "promote", "category": "contract", "check": check, "bad": "bad",
+                  "enforcer": "check.py", "expect": "missing contract", "expect_contains": None}
+        for bad in (
+            {**legacy, "expect_mode": "regex"},
+            {**legacy, "expect_mode": ["test"]},
+            {**legacy, "expect_mode": "test", "expect_test": None},
+            {**legacy, "expect_mode": "test", "expect_test": ["tests.T.test_a"]},
+            {**legacy, "expect_mode": "test", "expect_test": " "},
+            {**legacy, "expect_mode": "line", "expect_test": "tests.T.test_a"},
+            {**legacy, "expect_test": "tests.T.test_a"},
+        ):
+            with self.subTest(bad=bad):
+                before = json.dumps(ledger.status(), sort_keys=True)
+                with self.assertRaises(ValueError):
+                    ledger.apply(bad)
+                self.assertEqual(json.dumps(ledger.status(), sort_keys=True), before)
+        ledger.apply({**legacy, "expect_mode": "test", "expect_test": "tests.T.test_a"})
+        self.assertEqual(ledger.status()["classes"]["contract"]["state"], "enforced")
+        legacy_ledger = evolution.Ledger()
+        for event in (
+            {"op": "start", "item": "A", "check": check},
+            {"op": "fail", "item": "A", "gate": "qa", "category": "contract", "evidence": "x"},
+            {"op": "finish", "item": "A", "check": check, "evidence": "ok", "exit": 0},
+            legacy,
+        ):
+            legacy_ledger.apply(event)
+        self.assertEqual(legacy_ledger.status()["classes"]["contract"]["state"], "enforced")
+
     def test_promote_rejects_mismatched_enforcer_before_running_bad_fixture(self):
         self.start("A")
         self.finding("A", "first report")

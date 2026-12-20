@@ -18,6 +18,8 @@ BRIEF_LIMIT = 5
 OPS = ("start", "finish", "fail", "pause", "resume", "lesson", "promote", "plan", "approve")
 ITEM_ID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 SLUG = r"[a-z][a-z0-9-]{0,63}"
+EXPECT_MODES = ("line", "contains", "test")
+TRACEBACK = "Traceback (most recent call last):"
 
 
 @dataclass
@@ -387,6 +389,15 @@ def validate(event: dict) -> None:
             raise ValueError(f"malformed {op} event: invalid {name}")
     if op in ("start", "fail") and "role" in event and not is_slug(event["role"]):
         raise ValueError(f"malformed {op} event: invalid role")
+    if op == "promote":
+        # Older promote events predate expect_mode/expect_test and load unchanged.
+        mode = event.get("expect_mode")
+        if "expect_mode" in event and mode not in EXPECT_MODES:
+            raise ValueError("malformed promote event: invalid expect_mode")
+        test_id = event.get("expect_test")
+        if (test_id is not None or mode == "test") and not (
+                mode == "test" and is_text(test_id)):
+            raise ValueError("malformed promote event: invalid expect_test")
 
 
 def is_names(value) -> bool:
@@ -464,6 +475,11 @@ def parse_args(argv: list[str]) -> dict:
     expected.add_argument("--expect", help="expected complete output line")
     expected.add_argument("--expect-contains", dest="expect_contains",
                            help="expected output substring; tracebacks are rejected")
+    expected.add_argument(
+        "--expect-test", dest="expect_test", metavar="TEST_ID",
+        help="unittest/pytest test that must FAIL (exit 1, no errors) on the bad fixture "
+             "and be reported as passed on the project; run the check in verbose mode "
+             "(unittest -v or pytest -v)")
 
     split = argv.index("--") if "--" in argv else len(argv)
     event = vars(parser.parse_args(argv[:split]))
@@ -479,6 +495,9 @@ def parse_args(argv: list[str]) -> dict:
                 parser.error(f"invalid item id: {text}")
     if event["op"] in ("start", "fail") and event["role"] is None:
         del event["role"]
+    if event["op"] == "promote":
+        event["expect_mode"] = ("test" if event["expect_test"] is not None else
+                                "contains" if event["expect_contains"] is not None else "line")
     if event["op"] == "plan":
         event["gates"] = event["gates"] or []
         needs: dict[str, list[str]] = {}
@@ -506,6 +525,82 @@ def run_check(check: list[str], cwd: Path) -> subprocess.CompletedProcess:
         check, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, errors="replace", timeout=600,
     )
+
+
+def names_unittest(description: str, test_id: str) -> bool:
+    """Match `name (module.Class[.name])` as printed by unittest, optionally with a subtest."""
+    found = re.match(r"(\S+) \(([^()\s]+)\)(?:\s.*)?$", description.strip())
+    if not found:
+        return False
+    name, qualified = found.groups()
+    if not qualified.endswith("." + name):
+        qualified = f"{qualified}.{name}"
+    return test_id in (name, qualified, f"{name} ({found.group(2)})")
+
+
+PYTEST_ASSERTION = ("assert", "AssertionError", "Failed:")
+
+
+def runner_report(output: str, test_id: str) -> dict:
+    """Classify unittest (-v) or pytest (-v) output for one test id.
+
+    `failed`: the test failed through an assertion (unittest FAIL, or a pytest
+    FAILED summary whose reason is an assertion). `errors`: any exception, import
+    or collection error, or a pytest failure not caused by an assertion; pytest
+    reports exceptions inside a test as FAILED, so the reason is checked.
+    """
+    report = {"failed": False, "errors": False, "passed": False, "ran_nothing": False}
+    previous = ""
+    for line in output.splitlines():
+        if line.startswith("FAIL: "):
+            report["failed"] |= names_unittest(line[len("FAIL: "):], test_id)
+        elif line.startswith(("ERROR: ", "ERROR ", "Interrupted:")):
+            report["errors"] = True
+        elif line.startswith("FAILED ("):
+            report["errors"] |= "errors=" in line
+        elif line.startswith("FAILED "):
+            rest = line[len("FAILED "):]
+            if rest == test_id or rest.startswith(test_id + " - "):
+                if rest[len(test_id) + 3:].startswith(PYTEST_ASSERTION):
+                    report["failed"] = True
+                else:
+                    report["errors"] = True
+        elif re.match(r"\S+::\S+ ERROR\b", line) or (
+                re.search(r"\b\d+ errors?\b", line) and re.search(r"\bin \d+(\.\d+)?s\b", line)):
+            report["errors"] = True
+        elif line.endswith(" ... ok"):
+            description = line[:-len(" ... ok")]
+            report["passed"] |= names_unittest(description, test_id) or (
+                " (" not in description and names_unittest(previous, test_id))
+        elif line.startswith(test_id + " PASSED"):
+            report["passed"] = True
+        previous = line
+    report["ran_nothing"] = any(marker in output for marker in (
+        "Ran 0 tests", "NO TESTS RAN", "no tests ran", "collected 0 items"))
+    return report
+
+
+def prove_test(event: dict, root: Path, bad: Path) -> None:
+    """Prove a unittest/pytest regression test.
+
+    Tracebacks are allowed here because both runners print one for every failing
+    assertion; crashes are still rejected because they surface as unittest ERROR
+    results or non-assertion pytest failures, never as an assertion FAIL.
+    """
+    test_id = event["expect_test"]
+    red = run_check(event["check"], bad)
+    report = runner_report(red.stdout, test_id)
+    if red.returncode != 1 or not report["failed"] or report["errors"]:
+        raise ValueError(
+            f"did not reproduce expected failure: exit {red.returncode}; {test_id} must "
+            f"fail by assertion with no errors\n{red.stdout}")
+    green = run_check(event["check"], root)
+    report = runner_report(green.stdout, test_id)
+    if (green.returncode or report["failed"] or report["errors"] or report["ran_nothing"]
+            or not report["passed"]):
+        raise ValueError(
+            f"fixed check did not pass: exit {green.returncode}; {test_id} must be reported "
+            f"as passed in verbose output\n{green.stdout}")
 
 
 def prove_enforcer(event: dict) -> None:
@@ -536,9 +631,12 @@ def prove_enforcer(event: dict) -> None:
             break
     if not command_uses_enforcer:
         raise ValueError("--check command must invoke the declared --enforcer file")
+    if event.get("expect_test") is not None:
+        prove_test(event, root, bad)
+        return
 
     def contains_expected(output: str) -> bool:
-        if "Traceback (most recent call last):" in output:
+        if TRACEBACK in output:
             return False
         if event.get("expect") is not None:
             return event["expect"] in output.splitlines()
@@ -549,7 +647,7 @@ def prove_enforcer(event: dict) -> None:
         raise ValueError(f"did not reproduce expected failure: exit {red.returncode}\n{red.stdout}")
     green = run_check(event["check"], root)
     if (green.returncode or contains_expected(green.stdout)
-            or "Traceback (most recent call last):" in green.stdout):
+            or TRACEBACK in green.stdout):
         raise ValueError(f"fixed check did not pass: exit {green.returncode}\n{green.stdout}")
 
 
