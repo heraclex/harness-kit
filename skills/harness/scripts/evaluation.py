@@ -192,7 +192,9 @@ def produce(suite: dict, case: dict, side: str, settings: dict, usage: dict) -> 
     ) or ("rubric" in case and not text(answer["note"])):
         raise ValueError("missing or invalid answer fields")
     if "rubric" in case and re.search(
-        r"(?i)\b(?:baseline|candidate|current harness|version \d|variant [ab])\b|/(?:Users|home)/",
+        r"(?i)\b(?:variant [ab]|current harness|candidate harness|baseline harness|"
+        r"control harness|eval(?:uation)? (?:variant|candidate|baseline)|harness v\d)\b|"
+        r"/(?:Users|home)/",
         answer["note"],
     ):
         raise ValueError("identifying text in blind handoff")

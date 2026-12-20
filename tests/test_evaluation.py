@@ -116,6 +116,34 @@ class EvaluationTests(unittest.TestCase):
             control = evaluation.run(self.suite, self.root / "control", "claude", "fixed", 30, 1)
         self.assertEqual(control["decision"], "inconclusive")
 
+    def test_legitimate_engineering_terms_do_not_trigger_blind_identity_guard(self):
+        case = self.suite["cases"][0]
+        for note in (
+            "Ship the release candidate after QA.",
+            "Run the baseline test before the patch.",
+            "The version 2 API keeps this response shape.",
+        ):
+            with self.subTest(note=note), patch.object(
+                evaluation, "invoke", return_value=dict(self.good, note=note)
+            ):
+                self.assertEqual(
+                    evaluation.produce(self.suite, case, "current", {"runtime": "claude"}, {}),
+                    dict(self.good, note=note),
+                )
+        for note in (
+            "Variant A recommends retrying.",
+            "The candidate harness says to retry.",
+            "The harness v2 says to retry.",
+            "Use /Users/example/project/check.py.",
+        ):
+            with self.subTest(note=note), patch.object(
+                evaluation, "invoke", return_value=dict(self.good, note=note)
+            ):
+                with self.assertRaisesRegex(ValueError, "identifying text"):
+                    evaluation.produce(
+                        self.suite, case, "current", {"runtime": "claude"}, {}
+                    )
+
     def test_copilot_partial_event_stream_and_duplicate_answer_are_not_valid(self):
         raw = '{"type":"assistant.message","data":{"content":"answer"}}'
         with self.assertRaisesRegex(ValueError, "missing successful"):
