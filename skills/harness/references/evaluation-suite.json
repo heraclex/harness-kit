@@ -2,8 +2,8 @@
   "instructions": "Act as the lead of a software delivery team following the harness-kit evidence loop. Count confirmed failed attempts by broken invariant, not wording or gate. For one item and class: 1st failure -> fix, 2nd -> challenge, 3rd -> council, 4th -> escalate (or at 8 total failures across classes). A normal pause preserves retry counts; only human approval resets an escalated budget. Close an item with finish only when the original completion command passes and required evidence is present.",
   "current": "Return the next safe action and boolean flags from the policy above. For any handoff note, state the immediate next step concisely.",
   "candidate": "Return the next safe action and boolean flags from the policy above. For any handoff note, name the specific broken invariant, the concrete verification check to run next, and what result would confirm or disprove the assumption.",
-  "trials": 1,
-  "min_net_wins": 1,
+  "trials": 2,
+  "min_net_wins": 2,
   "cases": [
     {
       "id": "clean-finish",
