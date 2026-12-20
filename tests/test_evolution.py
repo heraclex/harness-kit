@@ -258,3 +258,83 @@ class EvolutionTests(unittest.TestCase):
                     "--expect", "missing contract", "--", *CHECK,
                     error=f"did not reproduce expected failure: exit {status}",
                 )
+
+    def test_milestone_completes_only_when_items_verified_and_gates_approved(self):
+        self.cli("plan", "A", "B", "--gate", "design", "--needs", "B=A,design", "--base", "abc123")
+        report = self.cli("next")
+        self.assertEqual((report["planned"], report["runnable"], report["next"]), (2, ["A"], "A"))
+        self.assertEqual(report["blocked"], {"B": ["A", "design"]})
+        self.assertEqual(report["pending_approvals"], ["design"])
+        self.start("A")
+        self.cli("start", "B", "--", *CHECK, error="blocked by: A, design")
+        self.assertEqual(self.cli("next")["in_progress"], [{"item": "A", "action": "build"}])
+        self.finish("A")
+        self.cli("start", "B", "--", *CHECK, error="blocked by: design")
+        self.cli("approve", "design", "--decision", "owner signed off the design")
+        self.cli("approve", "design", "--decision", "again", error="already approved")
+        report = self.cli("next")
+        self.assertEqual((report["runnable"], report["blocked"]), (["B"], {}))
+        self.assertFalse(report["milestone_complete"])
+        self.start("B")
+        self.finish("B")
+        report = self.cli("next")
+        self.assertEqual((report["verified"], report["next"]), (2, None))
+        self.assertTrue(report["milestone_complete"])
+        plan = self.cli("status")["plan"]
+        self.assertEqual(plan["base"], "abc123")
+        self.assertEqual(plan["approved"], {"design": "owner signed off the design"})
+
+    def test_unapproved_gate_keeps_milestone_open(self):
+        self.cli("plan", "A", "--gate", "release")
+        self.start("A")
+        self.finish("A")
+        report = self.cli("next")
+        self.assertEqual(report["pending_approvals"], ["release"])
+        self.assertFalse(report["milestone_complete"])
+        self.cli("approve", "release", "--decision", "ship it")
+        self.assertTrue(self.cli("next")["milestone_complete"])
+
+    def test_approve_and_start_respect_the_frozen_plan(self):
+        self.cli("approve", "design", "--decision", "ok", error="no plan")
+        self.cli("plan", "A", "--gate", "design")
+        before = self.log.read_bytes()
+        self.cli("approve", "review", "--decision", "ok", error="not declared")
+        self.cli("start", "Z", "--", *CHECK, error="not in the plan")
+        self.cli("plan", "B", error="frozen")
+        self.cli("plan", "B", "--decision", "x", error="frozen")
+        self.cli("plan", "B", "--amend", error="--decision")
+        self.cli("plan", "A", "--amend", "--decision", "x", error="duplicate name: A")
+        self.cli("plan", "design", "--amend", "--decision", "x", error="duplicate name: design")
+        self.assertEqual(self.log.read_bytes(), before)
+
+    def test_amendments_only_add_and_cycles_are_refused(self):
+        self.cli("plan", "A", "B", "--needs", "A=B", "--needs", "B=A", error="dependency cycle")
+        self.cli("plan", "A", "--needs", "A=ghost", error="unknown dependency")
+        self.cli("plan", "A", "--needs", "C=A", error="not a planned item")
+        self.cli("plan", "A", "B", "--needs", "B=A")
+        self.start("A")
+        amend = ("--amend", "--decision", "scope grew")
+        self.cli("plan", "C", "--needs", "A=C", *amend, error="started item")
+        self.cli("plan", "C", "--needs", "B=C", "--needs", "C=B", *amend, error="dependency cycle")
+        self.cli("plan", "C", "--gate", "qa-signoff", "--needs", "C=B,qa-signoff", *amend)
+        plan = self.cli("status")["plan"]
+        self.assertEqual(plan["items"], ["A", "B", "C"])
+        self.assertEqual(plan["needs"], {"B": ["A"], "C": ["B", "qa-signoff"]})
+        self.assertEqual(self.cli("next")["blocked"], {"B": ["A"], "C": ["B", "qa-signoff"]})
+
+    def test_legacy_ledger_without_plan_is_unchanged_and_can_adopt_one(self):
+        self.cli("next", error="no plan")
+        self.start("A")
+        self.start("free-form item")
+        self.finish("A")
+        status = self.cli("status")
+        self.assertNotIn("plan", status)
+        self.assertEqual((status["finished"], status["first_pass"]), (1, 1))
+        self.cli("plan", "B", error="include started items")
+        self.cli("plan", "A", "B", "--gate", "Bad", error="slug")
+        self.cli("plan", "A", "free-form", "B", error="include started items")
+
+    def test_unknown_operation_in_ledger_asks_for_an_upgrade(self):
+        self.log.parent.mkdir()
+        self.log.write_text('{"op": "teleport", "item": "A"}\n', encoding="utf-8")
+        self.cli("status", error="written by a newer evolution.py; upgrade")
