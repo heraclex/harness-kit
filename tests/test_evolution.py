@@ -115,6 +115,8 @@ class EvolutionTests(unittest.TestCase):
         self.cli("lesson", "contract", "--role", "builder", "--rule", "Check both ends.")
         self.assertEqual(self.cli("brief", "qa"), [])
         self.assertEqual(self.cli("brief", "builder")[0]["rule"], "Check both ends.")
+        self.cli("lesson", "contract", "--role", "qa", "--rule", "Verify the consumer contract.")
+        self.assertEqual(self.cli("brief", "qa")[0]["rule"], "Verify the consumer contract.")
 
         bad = self.root / "replay"
         bad.mkdir()
@@ -130,6 +132,7 @@ class EvolutionTests(unittest.TestCase):
         (self.root / "result").write_text("ok", encoding="utf-8")
         self.cli(*promote)
         self.assertEqual(self.cli("brief", "builder"), [])
+        self.assertEqual(self.cli("brief", "qa"), [])
         self.assertEqual(self.cli("status")["classes"]["contract"]["enforcer"], list(CHECK))
         self.start("B")
         self.finding("B", "escaped the check")
