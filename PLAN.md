@@ -12,19 +12,25 @@ pauses, and checks the original completion command. A promoted check must reprod
 the expected failure on a bad example and pass on the fixed one. Role briefs keep
 at most five reminders.
 
-Three limits matter for the next iteration:
+Four limits matter for the next iteration:
 
 - A checkpoint can restore state, but it cannot start a session.
 - A passing command and an evidence reference do not prove that every planned
   item, review or approval was covered.
 - We have [blind testing guidance](skills/harness/references/skill-testing-guide.md),
   but no repeatable comparison of harness revisions on the same work.
+- Internal team communication (subagent spawns, peer messages, council rounds,
+  and live workspace updates) is invisible outside VS Code; only ledger events
+  and flat reports are persisted.
 
 ## Adoption order
 
-Start with a supervised pilot. Build **M1 and M2 in parallel** against its fixtures.
-Use M3 to check the first unattended pilot. M4 and M5 can then use the same
-evidence format. M6 needs M1's comparison runner, not an external model provider.
+Start with a supervised pilot. Build **M1 and M2 in parallel** against its fixtures,
+and add **M7** (standalone visualizer) soon after M1 so internal agent-to-agent
+communication is observable outside VS Code and its unified `_workspace/trace.jsonl`
+event stream can feed M2, M3 and M4. Use M3 to check the first unattended pilot.
+M4 and M5 can then use the same evidence format. M6 needs M1's comparison runner,
+not an external model provider.
 
 | Milestone | Priority | Capability | Depends on |
 |---|---|---|---|
@@ -34,6 +40,7 @@ evidence format. M6 needs M1's comparison runner, not an external model provider
 | M4 | Medium | Automatic transcript mining | M3 evidence format |
 | M5 | Medium | Cross-model adversarial review | M1, M3 |
 | M6 | Later | Prompt ablation and optimization | M1 |
+| M7 | High | Real-time harness & workspace visualizer (no VS Code) | v0.0.3 + M1 (Phase 1); Pilot trace schema (Phase 2) |
 
 ### Pilot: establish the baseline
 
@@ -42,7 +49,7 @@ evidence format. M6 needs M1's comparison runner, not an external model provider
 - [ ] Generate a project verification script from the approved commands. Confirm
   that a failed or skipped required check prevents a successful exit.
 - [ ] Define a local evidence record linking each item and attempt to its revision,
-  decision, reason, check result, approval and report path. Use it for M3 and M4.
+  decision, reason, check result, approval and report path. Use it for M3, M4 and M7.
 - [ ] Capture sanitized fixtures for a clean finish, a reworded repeat, an
   interruption and a required human stop. Keep real transcripts in `_workspace/`.
 - [ ] Record verified items / planned items, first-pass finishes / finished items,
@@ -115,6 +122,54 @@ evidence format. M6 needs M1's comparison runner, not an external model provider
 - [ ] **Accept when:** the shorter version meets the token target without losing
   required behavior or exceeding the quality margin. Keep the original when
   evidence is inconclusive. Retain a regression case for each necessary rule.
+
+### M7. Real-time harness & workspace visualizer (standalone, no VS Code)
+
+- [ ] **Architecture (zero-dependency local web app):** Build a read-only
+  `scripts/visualizer.py` (Python 3.10+ stdlib HTTP server + Server-Sent Events
+  on `127.0.0.1` + embedded single-file HTML/JS UI). No VS Code, Node, Docker
+  or database required. Never install hooks silently, mutate project files or
+  fabricate hidden chain-of-thought.
+- [ ] **Unified local trace stream (`_workspace/trace.jsonl`):** Define one
+  append-only, runtime-agnostic JSONL schema (`ts`, `run_id`, `item`, `event`,
+  `from`, `to`, `kind`, `summary`, `artifact`, `duration_ms`, `tokens`) for
+  `agent.start`, `agent.stop`, `message`, `tool.call`, `gate.result`,
+  `artifact.written` and `human.needed`. Share this stream with M2 (stall
+  detection), M3 (decision audit) and M4 (transcript mining).
+- [ ] **Four core views:**
+  1. *Live Team Graph:* role nodes with live status (`idle`, `running`, `waiting`,
+     `escalated`, `paused`) and animated edges for dispatches, `SendMessage`
+     exchanges and handoffs.
+  2. *Agent-to-Agent Discussion Feed:* chronological thread grouped by work item
+     and round (`r1`, `r2`, `council`), showing `From -> To`, summaries and
+     expandable prompts/reports.
+  3. *Worklist, Budgets & Evolution Panel:* live view of `_workspace/evolution.jsonl`
+     (`build -> fix -> challenge -> council -> escalate -> done`), retry budgets
+     (4 per class / 8 total), active role briefs (<= 5) and M1 benchmark verdicts.
+  4. *Workspace Inspector & Attention Banner:* live `_workspace/` file viewer
+     (reports, council diagnoses, freeze hashes) plus a sticky banner highlighting
+     any `escalate` or `paused` item requiring human intervention.
+- [ ] **Phased rollout:**
+  - *Phase 1 (Workspace & Ledger Viewer, zero hooks):* Live-tail
+    `_workspace/evolution.jsonl`, `_workspace/evaluations/` and `_workspace/`
+    reports over SSE. Works immediately on v0.0.3 + M1 runs.
+  - *Phase 2 (Live Inter-Agent Comms):* Add opt-in capture adapters for Claude
+    Code CLI (`SubagentStart`, `SubagentStop`, `PostToolUse` for `Agent`,
+    `SendMessage`, `TaskCreate`/`TaskUpdate`, `Stop`; optional read-only session
+    JSONL tail) and GitHub Copilot CLI (`.github/hooks/hooks.json`,
+    `COPILOT_OTEL_FILE_EXPORTER_PATH`, or read-only `~/.copilot/session-state/`
+    `events.jsonl` tail with `parentToolCallId` nesting). Enable Live Team Graph
+    and Discussion Feed.
+  - *Phase 3 (Replay & Human-Stop Alerts):* Add a timeline scrubber, single-file
+    static HTML replay export, secret redaction before render/export, and
+    optional alerts on `escalate`/`paused`. Keep read-only until M2 safety gates
+    are verified.
+- [ ] **Accept when:** works in a browser with VS Code closed for both Claude
+  Code CLI and Copilot CLI runs (and degrades cleanly to Phase 1 without hooks);
+  streams appended events live without polling stalls; reproduces identical state
+  on replay; binds strictly to `127.0.0.1` with zero writes to project files;
+  redacts obvious secret patterns; and handles incomplete/corrupt trace lines
+  without crashing or marking unfinished work as passing.
 
 ## Rollout and rollback
 
