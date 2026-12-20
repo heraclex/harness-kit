@@ -67,7 +67,7 @@ class Ledger:
     def __init__(self):
         self.items: dict[str, Item] = {}
         self.classes: dict[str, Pattern] = {}
-        self.lessons: dict[str, dict] = {}
+        self.lessons: dict[tuple[str, str], dict] = {}
         self.gates: Counter[str] = Counter()
 
     def status(self) -> dict:
@@ -108,12 +108,14 @@ class Ledger:
                     raise ValueError("repair the enforcer instead of adding prose")
                 if len(event["rule"]) > 200:
                     raise ValueError("rule must fit in 200 characters")
-                self.lessons.pop(category, None)
-                self.lessons[category] = event
+                key = (category, event["role"])
+                self.lessons.pop(key, None)
+                self.lessons[key] = event
                 if pattern.state == "observed":
                     pattern.state = "advised"
             else:
-                self.lessons.pop(category, None)
+                for key in [key for key in self.lessons if key[0] == category]:
+                    self.lessons.pop(key)
                 pattern.state = "enforced"
                 pattern.enforcer = event["check"]
             return asdict(pattern)
