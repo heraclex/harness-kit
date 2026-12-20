@@ -178,7 +178,7 @@ class Ledger:
         }
 
     def apply_plan(self, event: dict) -> dict:
-        items, gates = event["items"], event.get("gates", [])
+        items, gates = event.get("items"), event.get("gates", [])
         needs, base = event.get("needs", {}), event.get("base")
         amend, decision = event.get("amend", False), event.get("decision")
         if not (is_names(items) and is_names(gates) and isinstance(needs, dict)
@@ -252,9 +252,12 @@ class Ledger:
 
     def apply(self, event: dict) -> dict:
         """Reduce a recorded event; never execute commands read from the ledger."""
-        op = event["op"]
+        if not isinstance(event, dict):
+            raise ValueError("malformed event: expected an object")
+        op = event.get("op")
         if op not in OPS:
             raise ValueError(f"unknown operation: {op}")
+        validate(event)
         if op == "plan":
             return self.apply_plan(event)
         if op == "approve":
@@ -346,6 +349,44 @@ class Ledger:
                     self.apply(event)
                 except (KeyError, TypeError, ValueError) as exc:
                     raise ValueError(f"{LOG} line {number}: {exc}") from exc
+
+
+def is_text(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def is_slug(value) -> bool:
+    return isinstance(value, str) and re.fullmatch(SLUG, value) is not None
+
+
+FIELDS = {
+    "start": {"item": is_text, "check": "check"},
+    "finish": {"item": is_text, "check": "check", "evidence": is_text,
+               "exit": lambda v: isinstance(v, int) and not isinstance(v, bool)},
+    "fail": {"item": is_text, "gate": is_slug, "category": is_slug, "evidence": is_text},
+    "pause": {"item": is_text, "reason": is_text},
+    "resume": {"item": is_text, "decision": is_text},
+    "lesson": {"category": is_slug, "role": is_slug, "rule": is_text},
+    "promote": {"category": is_slug, "check": "check"},
+    "approve": {"gate": is_slug, "decision": is_text},
+}
+
+
+def validate(event: dict) -> None:
+    """Check every field an operation reads before the reducer mutates any state."""
+    op = event["op"]
+    for name, valid in FIELDS.get(op, {}).items():
+        if name not in event:
+            raise ValueError(f"malformed {op} event: missing {name}")
+        value = event[name]
+        if valid == "check":
+            ok = is_names(value) and bool(value) and bool(value[0].strip())
+        else:
+            ok = valid(value)
+        if not ok:
+            raise ValueError(f"malformed {op} event: invalid {name}")
+    if op in ("start", "fail") and "role" in event and not is_slug(event["role"]):
+        raise ValueError(f"malformed {op} event: invalid role")
 
 
 def is_names(value) -> bool:

@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import signal
@@ -9,6 +10,9 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/harness/scripts/evolution.py"
 CHECK = (sys.executable, "check.py")
+_spec = importlib.util.spec_from_file_location("evolution", SCRIPT)
+evolution = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(evolution)
 
 
 class EvolutionTests(unittest.TestCase):
@@ -453,3 +457,63 @@ class EvolutionTests(unittest.TestCase):
         self.cli("plan", "A")
         self.assertIsNone(self.cli("status")["plan"]["base"])
         self.assertIsNone(json.loads(self.log.read_text())["base"])
+
+    def test_replayed_finish_without_evidence_leaves_item_unfinished(self):
+        check = list(CHECK)
+        self.write_ledger(
+            {"op": "plan", "items": ["A"], "gates": [], "needs": {}, "base": None,
+             "amend": False, "decision": None},
+            {"op": "start", "item": "A", "check": check},
+            {"op": "finish", "item": "A", "check": check, "exit": 0},
+        )
+        self.cli("next", error="line 3: malformed finish event: missing evidence")
+        ledger = evolution.Ledger()
+        for event in [json.loads(line) for line in self.log.read_text().splitlines()][:2]:
+            ledger.apply(event)
+        with self.assertRaises(ValueError):
+            ledger.apply({"op": "finish", "item": "A", "check": check, "exit": 0})
+        self.assertEqual(ledger.status()["items"]["A"]["action"], "build")
+        self.assertFalse(ledger.next_report()["milestone_complete"])
+
+    def test_start_with_list_role_is_rejected_at_apply(self):
+        ledger = evolution.Ledger()
+        with self.assertRaisesRegex(ValueError, "invalid role"):
+            ledger.apply({"op": "start", "item": "A", "check": ["true"], "role": ["qa"]})
+        self.assertEqual(ledger.items, {})
+
+    def test_rejected_events_leave_status_unchanged(self):
+        check = ["python3", "check.py"]
+        ledger = evolution.Ledger()
+        for event in (
+            {"op": "plan", "items": ["A", "B"], "gates": ["design"], "needs": {},
+             "base": None, "amend": False, "decision": None},
+            {"op": "start", "item": "A", "check": check, "role": "builder"},
+            {"op": "fail", "item": "A", "gate": "qa", "category": "contract", "evidence": "x"},
+        ):
+            ledger.apply(event)
+        bad_events = [
+            {"op": "finish", "item": "A", "check": check, "exit": 0},
+            {"op": "finish", "item": "A", "check": check, "evidence": "ok", "exit": "0"},
+            {"op": "finish", "item": "A", "check": check, "evidence": "ok", "exit": True},
+            {"op": "fail", "item": "A", "gate": "qa", "category": ["contract"], "evidence": "x"},
+            {"op": "fail", "item": "A", "gate": "QA", "category": "contract", "evidence": "x"},
+            {"op": "fail", "item": "A", "gate": "qa", "category": "contract", "evidence": " "},
+            {"op": "fail", "item": "A", "gate": "qa", "category": "c", "evidence": "x", "role": 3},
+            {"op": "pause", "item": "A", "reason": None},
+            {"op": "resume", "item": "A", "decision": ""},
+            {"op": "start", "item": "B", "check": []},
+            {"op": "start", "item": "B", "check": "python3 check.py"},
+            {"op": "start", "item": "B", "check": [1, 2]},
+            {"op": "start", "item": ["B"], "check": check},
+            {"op": "lesson", "category": "contract", "role": "qa", "rule": 5},
+            {"op": "approve", "gate": "design", "decision": None},
+            {"op": "plan", "items": ["C"], "amend": True, "decision": "x", "needs": {"C": "A"}},
+            {"op": "plan", "amend": True, "decision": "x"},
+            ["op", "start"],
+        ]
+        for bad in bad_events:
+            with self.subTest(bad=bad):
+                before = json.dumps(ledger.status(), sort_keys=True)
+                with self.assertRaises(ValueError):
+                    ledger.apply(bad)
+                self.assertEqual(json.dumps(ledger.status(), sort_keys=True), before)
