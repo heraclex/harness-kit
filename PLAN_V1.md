@@ -44,35 +44,62 @@ Limits that block self-driving runs and per-agent evolution:
 6. **No unattended execution or audit.** Nothing starts a session, detects a stalled
    worker or checks claimed decisions against what actually happened.
 
-## Adoption order
+## Release plan
 
-Ship in stages. **Do not build unattended execution (M2c) or live trace capture
-(M7b–c) before the supervised Pilot passes.** M5 and M6 are decided from Pilot data.
+Each release is small, off by default and ends at a gate that can be checked, so it
+can be rolled back on its own. A failed gate moves work to the next release instead
+of lowering the gate. **Do not build unattended execution (M2c) or live trace
+capture (M7b–c) before the supervised Pilot passes.** M5 and M6 are decided from
+Pilot data.
 
-| Stage | Milestone | Priority | Capability | Depends on | Tracking |
-|---|---|---|---|---|---|
-| 0 | Release v0.0.5 | Now | Version bump, changelog, tag and release | `main` | — |
-| 1 | **M2a** | Critical | Frozen worklist, `approve`, `next`, producer attribution | v0.0.5 | new |
-| 1 | **M7a** | High | Read-only workspace and ledger viewer (M7 Phase 1) | M2a (shows M3a's trail when present) | #17, #20 |
-| 1 | **M3a** | High | Append-only decision trail (parallel with M7a) | v0.0.5 | new |
-| 2 | **Pilot** | Critical | Supervised real milestone, baseline metrics, fixtures | M2a, M3a (M7a recommended) | — |
-| 2 | **M1b** | High | M1 re-run on held-out Pilot fixtures | Pilot | #15, #14 |
-| 3 | **M2b** | Critical | Reviewed guardrails and worker contract | Pilot | new |
-| 3 | **M3b** | High | Independent transcript-checked audit and closing brief | M3a, Pilot | new |
-| 3 | **M2c** | High | Wake-up and side-effect heartbeat (observation mode first) | M2a, M2b, Pilot | new |
-| 4 | **M4a / M4b** | Medium | Evolution mining from repository history and transcripts | M3b | new |
-| 4 | **M1c** | Medium | Worktree evaluations for tool-using tasks | M1b | new |
-| 4 | **M2d** | Medium | Multi-epic program runner (A -> B across 10–15 epics) | M2c, M3b, unattended single-epic pilot | new |
-| 5 | **M5** | Decide after Pilot | Cross-model adversarial review | M3b | — |
-| 5 | **M6** | Decide after Pilot | Prompt ablation and optimization | M1c | — |
-| 5 | **M7b / M7c** | Later | Live inter-agent trace and replay (M7 Phases 2–3) | M2c, M3b | #19, #21, #22 |
+**Grouping rules**
 
-The first **unattended** pilot runs only after M2c and M3b pass their seeded failure
-cases.
+1. Group work that reads or writes the same ledger or trail.
+2. Never ship guardrails (M2b) in the same release as the runner they guard (M2c).
+3. A real Pilot sits between supervised and unattended releases. It is a human
+   activity, not a release.
+4. One GitHub milestone per release. Each sub-milestone is an epic with native
+   sub-issues and closes through one integration PR, following
+   [CONTRIBUTING.md](CONTRIBUTING.md).
+
+| Release | Theme | Contents | Gate to release | Tracking |
+|---|---|---|---|---|
+| **v0.0.5** | Stabilize | Already merged in #36 | Bump versions, tag and publish | [milestone](https://github.com/heraclex/harness-kit/milestone/2), #23 |
+| **v0.0.6** | See and plan | **M2a** worklist, `approve`, `next`, `--role`; **M3a** decision trail; **M7a** read-only viewer (M7a needs M2a; M3a in parallel) | New unit tests pass; the viewer reads a real ledger without writing files | #17, #20; rest new |
+| *Pilot* | *Not a release* | One supervised real milestone using v0.0.6 | Fixtures and baseline metrics captured | — |
+| **v0.0.7** | Prove on real data | **M1b**, `verify-<app>` template, fixes found in the Pilot | Weakened control loses on real fixtures | #14, #15 |
+| **v0.0.8** | Safe autonomy | **M2b** reviewed guardrails and worker contract; **M3b** transcript-checked audit | Guardrails block seeded forbidden commands on both runtimes; seeded audit failures are caught | new |
+| **v0.1.0** | Self-driving, one epic | **M2c** wake-up runner, observation mode first | Unattended single-epic pilot passes the M3b audit | new |
+| **v0.2.0** | Learn | **M4a**, **M4b**, **M1c** | Mining deduplicates; a seeded skill regression fails worktree probes | new |
+| **v0.3.0** | Program | **M2d** multi-epic runner | One real multi-epic run, each epic merged through its own PR | new |
+| **v0.4.0** | Live view | **M7b**, **M7c** | Concurrent trace shards merge without loss; replay reproduces state | #19, #21, #22 |
+| **Later** | Decide from data | **M5**, **M6** | Only if Pilot data shows a need | — |
+
+`1.0.0` is reserved for after v0.3.0 has completed a real multi-epic program.
+
+**Why this order**
+
+- v0.0.6 is the smallest set that makes a supervised run measurable.
+- v0.0.7 is deliberately thin: it replaces synthetic-only evidence for M1 with real
+  fixtures.
+- v0.0.8 precedes any unattended run, so safety and audit land before the thing
+  that needs them.
+- v0.1.0 is a real boundary: the first version that runs without a person starting
+  each session.
+- M7b and M7c come last. M7a already works from files, and the trace schema should
+  reflect what the Pilot needed.
+
+**Dependencies:** M1c needs M1b (v0.0.7). M4 needs M3b (v0.0.8). M2d needs M2c and
+M3b. The first **unattended** pilot runs only after M2c and M3b pass their seeded
+failure cases. Re-sequence #19–#22 behind M7a when their milestones are created.
+
+**Open decisions:** use 0.1.0 for first unattended capability or stay on 0.0.x;
+keep M7a in v0.0.6 or split it into v0.0.7 to start the Pilot sooner; release
+v0.0.5 now or hold it until v0.0.6.
 
 ---
 
-### Stage 0: Release v0.0.5
+### Release v0.0.5
 
 - [ ] Bump the version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`,
   `README.md` and `scripts/install-vscode.py`. Promote `[Unreleased]` in
