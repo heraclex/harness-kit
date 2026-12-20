@@ -118,6 +118,7 @@ Assign models per agent based on complexity, duration, autonomy, and speed—usi
 | `fable` | Highest-difficulty work requiring autonomous multi-step planning over long horizons | Orchestration, long-horizon strategy/execution, massive synthesis, ambiguous problem scoping |
 | `opus` | Scoped but deep reasoning, analysis, and complex implementation | Architecture/design, non-trivial code generation, deep debugging, cross-verification, creative writing |
 | `sonnet` | Well-defined procedures where speed and cost efficiency matter | Log parsing, format conversion, static checks, routine collection, standard summaries |
+| `haiku` | Narrow, low-risk work where speed and cost dominate | Formatting, mechanical checks, triage and routine QA (not sole correctness review) |
 
 - Default to `sonnet` when unsure.
 - Never blanket-pin every agent to `fable` or `opus` solely because a role sounds important.

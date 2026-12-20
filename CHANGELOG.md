@@ -2,6 +2,17 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- Run the bundled M1 suite twice per case (up to 18 calls), report judge-only
+  slot counts, and narrow identity-leak detection. Repeated trials are inconclusive
+  when the candidate needs judge wins to meet the threshold but wins in only one slot.
+- Preserve lessons per role and require identical, explicitly named check code
+  when promoting an evolution enforcer; support prefixed diagnostics safely.
+- Clarify model tiers, synthetic M1 results, held-out Pilot validation and M7
+  concurrent trace-writer requirements.
+- Document the epic, sub-issue, commit and integration PR workflow for contributors.
+
 ## [0.0.4] - 2026-12-20
 
 - Add opt-in M1 blind A/B evaluation (`skills/harness/scripts/evaluation.py`) for

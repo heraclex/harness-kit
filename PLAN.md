@@ -75,6 +75,10 @@ not an external model provider.
     - Incomplete trials (live error/schema mismatch + 25 unit tests): `inconclusive` — halts further spend, preserves all planned pairs and `private/key.json`, exits nonzero.
     - 4-scenario suite (`claude-sonnet-5-5`, 9 calls, `$0.0304`): `accept` (all 4 deterministic checks passed; judge preferred slot B / `candidate` on `reworded-repeat`).
     - Native VS Code Copilot smoke test (3 calls): `reject` (current won 1–0). Re-run on real project fixtures once the supervised Pilot captures them.
+  - These live checks used synthetic control cases; the recorded 4-scenario run used
+    the original one-trial suite and only one rubric-judged case. They validate runner
+    behavior, not final Pilot performance. Re-running on held-out, sanitized Pilot
+    fixtures remains pending.
 
 ### M2. Automatic wake-up and heartbeat
 
@@ -135,7 +139,10 @@ not an external model provider.
   `from`, `to`, `kind`, `summary`, `artifact`, `duration_ms`, `tokens`) for
   `agent.start`, `agent.stop`, `message`, `tool.call`, `gate.result`,
   `artifact.written` and `human.needed`. Share this stream with M2 (stall
-  detection), M3 (decision audit) and M4 (transcript mining).
+  detection), M3 (decision audit) and M4 (transcript mining). Concurrent
+  hook/subagent writers must use atomic append with file locking (`fcntl.flock`
+  where supported) or write per-agent trace shards merged on read, preventing
+  interleaved or corrupt JSONL lines.
 - [ ] **Four core views:**
   1. *Live Team Graph:* role nodes with live status (`idle`, `running`, `waiting`,
      `escalated`, `paused`) and animated edges for dispatches, `SendMessage`

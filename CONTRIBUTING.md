@@ -10,8 +10,25 @@ Contributions are welcome. Keep things concise—follow principles rather than b
 4. **Target the current runtime only.** Do not introduce experimental flags, deprecated APIs, or unjustified blanket model pins.
 5. **Write clearly.** Keep skills, references, templates, and docs concise and unambiguous.
 
+## GitHub workflow
+
+1. **Open an epic before coding.** Use a GitHub issue labeled `epic` for one outcome
+   (for example, M1). Define scope and acceptance criteria. If a release is planned,
+   use a version milestone to group the epic and its issues, not as a substitute for the parent.
+2. **Create a native sub-issue for each implementation task.** Keep the technical
+   decisions, acceptance checks and verification evidence on that issue.
+3. **Work on an epic branch.** Keep each commit focused on one child and reference
+   its issue number in the message, e.g. `fix: preserve role-specific lessons (#24)`.
+4. **Open one integration PR to `main` per epic.** Summarize the outcome, verification
+   and compatibility changes. Put `Closes #<epic>` and a separate `Closes #<child>`
+   for each delivered child in the PR body so GitHub closes them on merge.
+   Link unfinished follow-ups without closing them.
+5. **After merge**, verify issue closure and link each child to its commit on `main`
+   if rebasing changed the SHA. Tagging and releasing are separate decisions.
+
 ## PR Checklist
 
+- [ ] The PR links the epic and delivered children, and each implementation commit references its child issue.
 - [ ] Changes are consistent across `SKILL.md` and any affected `references/` files.
 - [ ] Any `description` edit affecting skill routing was verified with should-trigger and near-miss test queries.
 - [ ] `CHANGELOG.md` includes an entry for the change.

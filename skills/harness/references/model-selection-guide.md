@@ -9,6 +9,7 @@ Select each agent's model using four criteria: **task complexity, expected durat
 | **`fable`** | Top-tier autonomous planner/executor for open-ended, multi-step, long-horizon goals | Strategic orchestration, open-ended product/research synthesis, complex multi-phase execution |
 | **`opus`** | Deep, scoped reasoning and precision analysis/implementation | Architecture & design, complex coding, deep debugging, cross-verification, research critique |
 | **`sonnet`** | Balanced general-purpose model for clear procedures and fast execution | Routine coding/tests, log parsing, format conversion, static checks, deployment scripts, summarization |
+| **`haiku`** | Fast, low-cost model for narrow, low-risk work | Formatting, simple mechanical checks, triage and routine QA that does not independently judge correctness |
 
 ## 1. Fable
 
@@ -38,6 +39,17 @@ Select each agent's model using four criteria: **task complexity, expected durat
 - Default choice whenever model selection is uncertain.
 - Standard coding, unit tests, refactoring, and straightforward documentation.
 - Log parsing, structured extraction, lint/static checks, and repetitive collection sweeps.
+
+## 4. Haiku
+
+**Role:** Fast, inexpensive assistance for narrow, low-risk tasks with clear answers.
+
+**Best suited for:**
+- Formatting, simple mechanical checks and routine QA triage.
+- Repetitive classification or extraction where mistakes are easy to detect.
+
+Do not use Haiku as the sole independent reviewer for correctness, security,
+architecture or other high-impact decisions. Escalate those to a stronger tier.
 
 ## Choosing Between Fable and Opus
 

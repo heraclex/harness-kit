@@ -196,7 +196,8 @@ your-project/
 The [adoption plan](PLAN.md) pairs v0.0.4's blind A/B evaluation runner (M1) with a
 supervised project pilot, then prioritizes automatic wake-up (M2), independent
 end-of-run audits (M3), transcript mining (M4), cross-model adversarial review (M5),
-and prompt ablation (M6). Future milestones stay opt-in and off by default.
+prompt ablation (M6), and a standalone real-time harness and workspace visualizer
+(M7). Future milestones stay opt-in and off by default.
 
 ## Attribution & License
 
