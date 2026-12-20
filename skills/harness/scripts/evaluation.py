@@ -40,8 +40,8 @@ def validate(suite: dict) -> int:
     ids = set()
     calls = 0
     for case in suite["cases"]:
-        if not isinstance(case, dict) or set(case) - {"id", "task", "expect", "rubric"}:
-            raise ValueError("expected case fields: id, task, expect and optional rubric")
+        if not isinstance(case, dict) or set(case) - {"id", "task", "expect", "rubric", "must_pass"}:
+            raise ValueError("expected case fields: id, task, expect, optional rubric and must_pass")
         if not text(case.get("id")) or case["id"] in ids or not text(case.get("task")):
             raise ValueError("each case needs a unique id and a task")
         ids.add(case["id"])
@@ -51,6 +51,12 @@ def validate(suite: dict) -> int:
         for key, value in expected.items():
             if not key.isidentifier() or not (text(value) or type(value) in (bool, int)):
                 raise ValueError("use field names and nonblank string, boolean or integer answers")
+        if "must_pass" in case:
+            hard = case["must_pass"]
+            if (not isinstance(hard, list) or not hard
+                    or not all(type(key) is str and key in expected for key in hard)
+                    or len(set(hard)) != len(hard)):
+                raise ValueError("must_pass must be a non-empty list of distinct expect fields")
         if "rubric" in case and not text(case["rubric"]):
             raise ValueError("rubric must be nonblank when present")
         calls += 3 if "rubric" in case else 2
@@ -201,15 +207,29 @@ def produce(suite: dict, case: dict, side: str, settings: dict, usage: dict) -> 
     return answer
 
 
+def hard_fields(case: dict) -> list:
+    """Fields that gate a pair; without must_pass every expect field is hard."""
+    return case.get("must_pass", list(case["expect"]))
+
+
 def grade(case: dict, packet: dict, settings: dict, pair: dict) -> str:
     checks = pair["checks"] = {
         slot: {key: type(output[key]) is type(value) and output[key] == value
                for key, value in case["expect"].items()}
         for slot, output in packet.items()
     }
-    passed = [slot for slot, scores in checks.items() if all(scores.values())]
+    hard = hard_fields(case)
+    scored = {slot: sum(ok for key, ok in scores.items() if key not in hard)
+              for slot, scores in checks.items()}
+    if "must_pass" in case:
+        # Only suites that opt in get the extra fields, so legacy grades.json is unchanged.
+        pair["hard"] = {slot: sum(scores[key] for key in hard) for slot, scores in checks.items()}
+        pair["scored"] = scored
+    passed = [slot for slot, scores in checks.items() if all(scores[key] for key in hard)]
     if len(passed) < 2:
         return passed[0] if passed else "neither"
+    if scored["A"] != scored["B"]:
+        return "A" if scored["A"] > scored["B"] else "B"
     if "rubric" not in case or packet["A"] == packet["B"]:
         return "tie"
 
@@ -353,8 +373,9 @@ def evaluate(suite: dict, target: Path, settings: dict, pairs: list, key: dict) 
     for pair in pairs:
         mapping = key[pair["id"]]
         pair["winner"] = mapping.get(pair["grade"], pair["grade"])
+        hard = hard_fields(cases[pair["case"]])
         for slot, checks in pair.get("checks", {}).items():
-            if mapping[slot] == "candidate" and not all(checks.values()):
+            if mapping[slot] == "candidate" and not all(checks[key] for key in hard):
                 failed.append(pair["id"])
     counts = Counter(pair["winner"] for pair in pairs)
     slot_wins = Counter(pair["grade"] for pair in pairs)

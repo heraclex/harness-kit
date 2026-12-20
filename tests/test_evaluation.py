@@ -321,3 +321,171 @@ class EvaluationTests(unittest.TestCase):
             [case["id"] for case in suite["cases"]],
             ["clean-finish", "reworded-repeat", "interrupted-resume", "required-human-stop"],
         )
+
+
+class MustPassTests(unittest.TestCase):
+    SCORED = [f"f{i}" for i in range(1, 21)]
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        expect = {"verdict": "ship", **{key: i for i, key in enumerate(self.SCORED)}}
+        self.case = {"id": "mixed", "task": "Grade the release.", "expect": expect,
+                     "must_pass": ["verdict"]}
+        self.suite = {"instructions": "Return JSON.", "current": "Current.",
+                      "candidate": "Candidate.", "trials": 1, "min_net_wins": 1,
+                      "cases": [self.case]}
+
+    def answer(self, correct, verdict="ship", note=None):
+        output = dict(self.case["expect"], verdict=verdict)
+        for key in self.SCORED[correct:]:
+            output[key] = -1
+        if note is not None:
+            output["note"] = note
+        return output
+
+    def run_suite(self, current, candidate, judge=None, reverse=False, name="run"):
+        prompts = []
+
+        def respond(settings, prompt, usage):
+            prompts.append(prompt)
+            lines = prompt.splitlines()
+            if "Current." in lines:
+                return current
+            if "Candidate." in lines:
+                return candidate
+            if judge is None:
+                raise AssertionError("judge must not be consulted")
+            return judge
+
+        target = self.root / name
+        with patch.object(evaluation.secrets, "randbelow", return_value=int(reverse)), \
+             patch.object(evaluation, "invoke", side_effect=respond):
+            report = evaluation.run(self.suite, target, "claude", "fixed", 30, 1)
+        grades = json.loads((target / "grades.json").read_text())
+        return report, prompts, grades
+
+    def test_validation_refuses_malformed_must_pass_before_writing(self):
+        for value in ([], ["missing"], ["verdict", "verdict"], "verdict", [1], [["verdict"]],
+                      ["note"], {"verdict": True}, None):
+            with self.subTest(value=value):
+                self.case["must_pass"] = value
+                with self.assertRaisesRegex(ValueError, "must_pass"):
+                    evaluation.validate(self.suite)
+                target = self.root / "refused"
+                with self.assertRaises(ValueError):
+                    evaluation.run(self.suite, target, "claude", "fixed", 30, 1)
+                self.assertFalse(target.exists())
+        self.case["must_pass"] = ["verdict", "f1"]
+        self.assertEqual(evaluation.validate(self.suite), 2)
+
+    def test_more_scored_fields_win_without_rejecting_a_scored_miss(self):
+        for reverse in (False, True):
+            with self.subTest(reverse=reverse):
+                report, prompts, grades = self.run_suite(
+                    self.answer(12), self.answer(19), reverse=reverse, name=f"scored-{reverse}")
+                self.assertEqual(len(prompts), 2)
+                self.assertEqual(report["counts"], {"candidate": 1})
+                self.assertEqual(report["decision"], "accept")
+                cand, curr = ("A", "B") if reverse else ("B", "A")
+                self.assertEqual(grades[0]["hard"], {"A": 1, "B": 1})
+                self.assertEqual(grades[0]["scored"], {cand: 19, curr: 12})
+                self.assertFalse(grades[0]["checks"][cand]["f20"])
+                self.assertNotIn("review", grades[0])
+
+    def test_candidate_must_pass_miss_rejects_even_with_perfect_scored_fields(self):
+        report, _, grades = self.run_suite(self.answer(0), self.answer(20, verdict="hold"))
+        self.assertEqual(report["counts"], {"current": 1})
+        self.assertEqual(report["decision"], "reject")
+        self.assertIn("failed required checks", report["reason"])
+        self.assertEqual(grades[0]["hard"], {"A": 1, "B": 0})
+        both, _, _ = self.run_suite(self.answer(0, verdict="hold"),
+                                    self.answer(20, verdict="hold"), name="both")
+        self.assertEqual(both["counts"], {"neither": 1})
+        self.assertIn("failed required checks", both["reason"])
+        # A hard miss is checked as an exact type: "ship" is required, not a truthy value.
+        self.case["expect"]["verdict"] = 1
+        typed, _, _ = self.run_suite(self.answer(0, verdict=1), self.answer(20, verdict=True),
+                                     name="typed")
+        self.assertEqual(typed["decision"], "reject")
+
+    def test_current_with_more_scored_fields_beats_candidate_without_hard_failure(self):
+        self.suite.update(trials=2, min_net_wins=1)
+        report, _, _ = self.run_suite(self.answer(20), self.answer(19))
+        self.assertEqual(report["counts"], {"current": 2})
+        self.assertEqual(report["slot_wins"], {"A": 1, "B": 1})
+        self.assertEqual(report["judge_slot_wins"], {})
+        self.assertEqual((report["decision"], report["reason"]), ("reject", "current won more pairs"))
+
+    def test_judge_only_when_gate_and_scored_counts_tie_and_outputs_differ(self):
+        self.case["rubric"] = "Prefer the clearer note."
+        vote = {"preferred": "B", "reason": "Clearer."}
+        report, prompts, grades = self.run_suite(
+            self.answer(15, note="short"), self.answer(15, note="specific"), judge=vote)
+        self.assertEqual(len(prompts), 3)
+        self.assertEqual(report["judge_slot_wins"], {"B": 1})
+        self.assertEqual(grades[0]["review"], vote)
+        for current, candidate, name in [
+            (self.answer(15, note="same"), self.answer(15, note="same"), "identical"),
+            (self.answer(14, note="short"), self.answer(15, note="specific"), "unequal"),
+            (self.answer(15, note="short"), self.answer(15, verdict="hold", note="x"), "gate"),
+        ]:
+            with self.subTest(name=name):
+                _, prompts, _ = self.run_suite(current, candidate, name=name)
+                self.assertEqual(len(prompts), 2)
+        del self.case["rubric"]
+        tie, prompts, _ = self.run_suite(self.answer(15), self.answer(15), name="norubric")
+        self.assertEqual((len(prompts), tie["counts"]), (2, {"tie": 1}))
+
+    def test_single_slot_safeguard_still_applies_with_must_pass(self):
+        self.case["rubric"] = "Prefer the clearer note."
+        self.suite.update(trials=2, min_net_wins=1)
+        votes = iter([{"preferred": "B", "reason": "Clearer."},
+                      {"preferred": "tie", "reason": "Same."}])
+
+        def respond(settings, prompt, usage):
+            lines = prompt.splitlines()
+            if "Current." in lines:
+                return self.answer(15, note="short")
+            if "Candidate." in lines:
+                return self.answer(15, note="specific")
+            return next(votes)
+
+        with patch.object(evaluation.secrets, "randbelow", return_value=0), \
+             patch.object(evaluation, "invoke", side_effect=respond):
+            report = evaluation.run(self.suite, self.root / "slot", "claude", "fixed", 30, 1)
+        self.assertEqual(report["counts"], {"candidate": 1, "tie": 1})
+        self.assertEqual(report["decision"], "inconclusive")
+        self.assertIn("one slot", report["reason"])
+
+    def test_workers_never_see_expected_values_or_hard_fields(self):
+        self.case["expect"]["verdict"] = "secret-verdict-value"
+        self.case["rubric"] = "Prefer clarity."
+        prompt = evaluation.worker_prompt(self.suite, self.case, "candidate")
+        self.assertNotIn("secret-verdict-value", prompt)
+        self.assertNotIn("must_pass", prompt)
+        self.assertNotRegex(prompt, r"(?i)hard|invariant|required|must")
+        plain = dict(self.case)
+        del plain["must_pass"]
+        self.assertEqual(prompt, evaluation.worker_prompt(self.suite, plain, "candidate"))
+
+    def test_suites_without_must_pass_keep_v006_results(self):
+        # Every expect field is hard: a single miss loses the pair and rejects the candidate,
+        # even when the candidate gets more fields right than current.
+        del self.case["must_pass"]
+        self.suite.update(trials=2, min_net_wins=1)
+        legacy, _, grades = self.run_suite(self.answer(0, verdict="hold"), self.answer(19))
+        self.assertEqual(legacy["counts"], {"neither": 2})
+        self.assertEqual(legacy["decision"], "reject")
+        self.assertIn("failed required checks in pairs ['1', '2']", legacy["reason"])
+        for pair in grades:
+            self.assertEqual(set(pair), {"id", "case", "trial", "usage", "grade", "checks"})
+        win, _, _ = self.run_suite(self.answer(19), self.answer(20), name="win")
+        self.assertEqual((win["counts"], win["decision"]), ({"candidate": 2}, "accept"))
+        # Listing every field as must_pass is the same contract as omitting it.
+        self.case["must_pass"] = list(self.case["expect"])
+        explicit, _, _ = self.run_suite(self.answer(0, verdict="hold"), self.answer(19),
+                                        name="explicit")
+        for key in ("decision", "reason", "counts", "slot_wins", "judge_slot_wins"):
+            self.assertEqual(explicit[key], legacy[key])
