@@ -489,3 +489,36 @@ class MustPassTests(unittest.TestCase):
                                         name="explicit")
         for key in ("decision", "reason", "counts", "slot_wins", "judge_slot_wins"):
             self.assertEqual(explicit[key], legacy[key])
+
+    def test_unchanged_control_stays_inconclusive_but_names_must_pass_failures(self):
+        self.suite.update(candidate=self.suite["current"], trials=2)
+
+        def control(answers, name):
+            with patch.object(evaluation.secrets, "randbelow", return_value=0), \
+                 patch.object(evaluation, "invoke", side_effect=answers):
+                return evaluation.run(self.suite, self.root / name, "claude", "fixed", 30, 1)
+
+        # randbelow=0: pair 1 is (current, candidate), pair 2 is (candidate, current).
+        failing = control([self.answer(20), self.answer(20, verdict="hold"),
+                           self.answer(20), self.answer(20)], "hard-miss")
+        self.assertEqual(failing["decision"], "inconclusive")
+        self.assertEqual(failing["reason"],
+                         "unchanged control; inspect position bias; must_pass failed in pairs ['1']")
+        self.assertEqual(failing["hard_failures"], ["1"])
+        clean = control([self.answer(20), self.answer(12)] * 2, "scored-miss")
+        self.assertEqual(clean["reason"], "unchanged control; inspect position bias")
+        self.assertEqual(clean["hard_failures"], [])
+        # Without must_pass the control reason and report keys are exactly v0.0.6.
+        del self.case["must_pass"]
+        legacy = control([self.answer(20), self.answer(20, verdict="hold"),
+                          self.answer(20), self.answer(20)], "legacy")
+        self.assertEqual((legacy["decision"], legacy["reason"]),
+                         ("inconclusive", "unchanged control; inspect position bias"))
+        self.assertEqual(set(legacy), {"decision", "reason", "counts", "slot_wins",
+                                       "judge_slot_wins", "calls", "cost_usd", "pairs"})
+
+    def test_must_pass_reports_list_hard_failures_outside_controls(self):
+        report, _, _ = self.run_suite(self.answer(0), self.answer(20, verdict="hold"))
+        self.assertEqual(report["hard_failures"], ["1"])
+        accepted, _, _ = self.run_suite(self.answer(12), self.answer(19), name="ok")
+        self.assertEqual(accepted["hard_failures"], [])

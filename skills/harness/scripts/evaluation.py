@@ -384,8 +384,12 @@ def evaluate(suite: dict, target: Path, settings: dict, pairs: list, key: dict) 
     )
     costs = [usage.get("cost_usd") for pair in pairs for usage in pair["usage"].values()]
     margin = counts["candidate"] - counts["current"]
+    uses_must_pass = any("must_pass" in case for case in suite["cases"])
     if suite["current"] == suite["candidate"]:
         decision, reason = "inconclusive", "unchanged control; inspect position bias"
+        if failed and uses_must_pass:
+            # A control is never rejected, but its hard failures must stay visible.
+            reason += f"; must_pass failed in pairs {failed}"
     elif failed:
         decision, reason = "reject", f"candidate failed required checks in pairs {failed}"
     elif counts["incomplete"]:
@@ -415,6 +419,8 @@ def evaluate(suite: dict, target: Path, settings: dict, pairs: list, key: dict) 
               "slot_wins": dict(slot_wins), "judge_slot_wins": dict(judge_slot_wins),
               "calls": len(costs),
               "cost_usd": round(sum(costs), 8) if costs and None not in costs else None, "pairs": pairs}
+    if uses_must_pass:
+        report["hard_failures"] = failed
     write(target / "benchmark.json", report)
     return report
 
