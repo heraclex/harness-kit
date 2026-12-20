@@ -5,7 +5,6 @@ import argparse
 import json
 import os
 import re
-import secrets
 import subprocess
 import sys
 from collections import Counter
@@ -19,8 +18,6 @@ BRIEF_LIMIT = 5
 OPS = ("start", "finish", "fail", "pause", "resume", "lesson", "promote", "plan", "approve")
 ITEM_ID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 SLUG = r"[a-z][a-z0-9-]{0,63}"
-EXPECT_FIELDS = {"line": "expect", "contains": "expect_contains", "test": "expect_test"}
-TRACEBACK = "Traceback (most recent call last):"
 
 
 @dataclass
@@ -390,23 +387,6 @@ def validate(event: dict) -> None:
             raise ValueError(f"malformed {op} event: invalid {name}")
     if op in ("start", "fail") and "role" in event and not is_slug(event["role"]):
         raise ValueError(f"malformed {op} event: invalid role")
-    if op == "promote":
-        # Legacy promote events carry neither expect_mode nor expect_test and load unchanged.
-        if ("expect_mode" in event) != ("expect_test" in event):
-            raise ValueError("malformed promote event: expect_mode and expect_test go together")
-        if "expect_mode" not in event:
-            return
-        mode = event["expect_mode"]
-        if not isinstance(mode, str) or mode not in EXPECT_FIELDS:
-            raise ValueError("malformed promote event: invalid expect_mode")
-        for other_mode, name in EXPECT_FIELDS.items():
-            value = event.get(name)
-            if other_mode == mode:
-                if not is_text(value) or (mode == "test" and (
-                        test_id_error(value) or test_command_error(event["check"], value))):
-                    raise ValueError(f"malformed promote event: invalid {name}")
-            elif value is not None:
-                raise ValueError(f"malformed promote event: {name} contradicts {mode} mode")
 
 
 def is_names(value) -> bool:
@@ -484,13 +464,6 @@ def parse_args(argv: list[str]) -> dict:
     expected.add_argument("--expect", help="expected complete output line")
     expected.add_argument("--expect-contains", dest="expect_contains",
                            help="expected output substring; tracebacks are rejected")
-    expected.add_argument(
-        "--expect-test", dest="expect_test", metavar="TEST_ID",
-        help="fully qualified unittest id (module.Class.method, defined in --enforcer) "
-             "that must fail by AssertionError inside the test method on the bad fixture "
-             "and pass on the project; the check must be INTERPRETER -m unittest TEST_ID. "
-             "The helper runs the test itself and reads a structured report, not runner "
-             "output. pytest is not supported yet")
 
     split = argv.index("--") if "--" in argv else len(argv)
     event = vars(parser.parse_args(argv[:split]))
@@ -506,12 +479,6 @@ def parse_args(argv: list[str]) -> dict:
                 parser.error(f"invalid item id: {text}")
     if event["op"] in ("start", "fail") and event["role"] is None:
         del event["role"]
-    if event["op"] == "promote" and event["expect_test"] is not None and test_id_error(
-            event["expect_test"]):
-        parser.error(test_id_error(event["expect_test"]))
-    if event["op"] == "promote":
-        event["expect_mode"] = ("test" if event["expect_test"] is not None else
-                                "contains" if event["expect_contains"] is not None else "line")
     if event["op"] == "plan":
         event["gates"] = event["gates"] or []
         needs: dict[str, list[str]] = {}
@@ -541,228 +508,6 @@ def run_check(check: list[str], cwd: Path) -> subprocess.CompletedProcess:
     )
 
 
-UNITTEST_ID = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*){2,}")
-# Runs exactly one unittest id and reports a structured verdict on a line prefixed with a
-# nonce the helper generated; the nonce leaves argv before the test module is imported.
-RUNNER = r"""
-import importlib, inspect, json, os, sys, unittest
-nonce = sys.argv.pop(1)
-test_id = sys.argv.pop(1)
-
-
-def emit(**fields):
-    for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.flush()
-        except Exception:
-            pass
-    os.write(1, ("\n" + nonce + json.dumps(fields) + "\n").encode())
-
-
-def name(kind):
-    return f"{kind.__module__}.{kind.__qualname__}"
-
-
-def load():
-    module_name, class_name, method_name = test_id.rsplit(".", 2)
-    module = importlib.import_module(module_name)
-    cls = getattr(module, class_name, None)
-    if not (isinstance(cls, type) and issubclass(cls, unittest.TestCase)
-            and cls.__module__ == module_name and cls.__qualname__ == class_name):
-        raise LookupError(f"{module_name}.{class_name} is not a TestCase defined there")
-    method = inspect.getattr_static(cls, method_name, None)
-    if not inspect.isfunction(method) or not method_name.startswith(
-            unittest.TestLoader.testMethodPrefix):
-        raise LookupError(f"{test_id} is not a test method")
-    loader = unittest.TestLoader()
-    suite = loader.loadTestsFromName(test_id)
-    tests = []
-
-    def flatten(item):
-        if isinstance(item, unittest.TestSuite):
-            for child in item:
-                flatten(child)
-        else:
-            tests.append(item)
-
-    flatten(suite)
-    if loader.errors or len(tests) != 1 or not isinstance(tests[0], cls) \
-            or tests[0].id() != test_id:
-        raise LookupError(f"{test_id} did not resolve to exactly one test method")
-    return module, suite, inspect.unwrap(method).__code__
-
-
-class Result(unittest.TestResult):
-    def __init__(self, code):
-        super().__init__()
-        self.code, self.events = code, []
-
-    def record(self, outcome, err=None):
-        if err is None:
-            self.events.append((outcome, None, None, None))
-            return
-        frames, tb = [], err[2]
-        while tb is not None:
-            frames.append(tb.tb_frame.f_code)
-            tb = tb.tb_next
-        self.events.append((outcome, name(err[0]), issubclass(err[0], AssertionError),
-                            self.code in frames))
-
-    def addSuccess(self, test):
-        super().addSuccess(test)
-        self.record("success")
-
-    def addFailure(self, test, err):
-        self.record("failure", err)
-        super().addFailure(test, err)
-
-    def addError(self, test, err):
-        self.record("error", err)
-        super().addError(test, err)
-
-    def addSkip(self, test, reason):
-        super().addSkip(test, reason)
-        self.record("skip")
-
-    def addExpectedFailure(self, test, err):
-        super().addExpectedFailure(test, err)
-        self.record("expected_failure")
-
-    def addUnexpectedSuccess(self, test):
-        super().addUnexpectedSuccess(test)
-        self.record("unexpected_success")
-
-    def addSubTest(self, test, subtest, err):
-        if err is not None:
-            self.record("failure" if issubclass(err[0], test.failureException) else "error", err)
-        super().addSubTest(test, subtest, err)
-
-
-try:
-    module, suite, code = load()
-except BaseException as exc:
-    emit(load_error=f"{name(type(exc))}: {exc}")
-    raise SystemExit(0)
-result = Result(code)
-body_ran = False
-
-
-def profile(frame, event, arg):
-    global body_ran
-    if event == "call" and frame.f_code is code:
-        body_ran = True
-
-
-# A wrapper may return without calling the test body; only a body that ran can pass.
-sys.setprofile(profile)
-try:
-    suite.run(result)
-finally:
-    sys.setprofile(None)
-outcomes = [event[0] for event in result.events]
-failures = [event for event in result.events if event[0] == "failure"]
-if "error" in outcomes:
-    outcome = "error"
-elif failures and len(failures) == len(outcomes):
-    outcome = "failure"
-elif outcomes == ["success"]:
-    outcome = "success"
-else:
-    outcome = outcomes[0] if len(set(outcomes)) == 1 else "mixed"
-emit(tests_run=result.testsRun, outcome=outcome, outcomes=outcomes,
-     exception=failures[0][1] if failures else None,
-     assertion=bool(failures) and all(event[2] for event in failures),
-     in_test_method=bool(failures) and all(event[3] for event in failures),
-     body_ran=body_ran,
-     module_file=os.path.realpath(module.__file__ or ""),
-     test_file=os.path.realpath(code.co_filename))
-"""
-
-
-def test_id_error(test_id) -> str | None:
-    """Explain why a value cannot name a test for --expect-test, or return None."""
-    if not isinstance(test_id, str):
-        return "--expect-test must be text"
-    if "::" in test_id:
-        return "--expect-test supports unittest ids only; pytest node ids are not supported yet"
-    if not UNITTEST_ID.fullmatch(test_id):
-        return "--expect-test needs a fully qualified unittest id: module.Class.method"
-    return None
-
-
-def test_command_error(check, test_id: str) -> str | None:
-    if not (isinstance(check, list) and len(check) == 4 and check[1:] == ["-m", "unittest", test_id]):
-        return f"with --expect-test the check must be exactly: INTERPRETER -m unittest {test_id}"
-    return None
-
-
-def run_test(check: list[str], cwd: Path, test_id: str) -> dict:
-    """Run one unittest id through RUNNER; only the nonce-prefixed last report counts."""
-    nonce = f"evolution-{secrets.token_hex(16)}:"
-    run = run_check([check[0], "-c", RUNNER, nonce, test_id], cwd)
-    reports = [line[len(nonce):] for line in run.stdout.splitlines() if line.startswith(nonce)]
-    if not reports:
-        raise ValueError(f"runner produced no report (exit {run.returncode})\n{run.stdout}")
-    try:
-        report = json.loads(reports[-1])
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"runner report is not JSON: {exc}") from None
-    if not isinstance(report, dict):
-        raise ValueError("runner report is not an object")
-    if "load_error" in report:
-        raise ValueError(f"could not load {test_id}: {report['load_error']}\n{run.stdout}")
-    if run.returncode != 0:
-        raise ValueError(f"runner exited {run.returncode} after reporting\n{run.stdout}")
-    return report
-
-
-def prove_test(event: dict, root: Path, bad: Path, relative: Path) -> None:
-    """Prove a unittest regression test without trusting the runner's human output.
-
-    Tracebacks in output are irrelevant here: the verdict comes from a structured
-    report, and a crash is refused because it is an error or a non-AssertionError.
-    """
-    test_id = event["expect_test"]
-    problem = test_id_error(test_id) or test_command_error(event["check"], test_id)
-    if problem:
-        raise ValueError(problem)
-    if Path(*test_id.split(".")[:-2]).with_suffix(".py") != relative:
-        raise ValueError(f"{test_id} is not defined in the declared --enforcer {relative}")
-
-    def verdict(tree: Path, expect: str) -> str | None:
-        report = run_test(event["check"], tree, test_id)
-        enforcer = str((tree / relative).resolve())
-        if report.get("module_file") != enforcer:
-            return f"{test_id} loaded from {report.get('module_file')}, not the enforcer"
-        if report.get("test_file") != enforcer:
-            return f"{test_id} test body is defined in {report.get('test_file')}, not the enforcer"
-        if type(report.get("tests_run")) is not int or report["tests_run"] != 1:
-            return f"expected exactly one test to run, ran {report.get('tests_run')}"
-        if report.get("outcome") != expect:
-            return (f"outcome {report.get('outcome')} {report.get('outcomes')} "
-                    f"(exception {report.get('exception')})")
-        if expect == "failure" and report.get("assertion") is not True:
-            return f"failure raised {report.get('exception')}, not an AssertionError"
-        if expect == "failure" and report.get("in_test_method") is not True:
-            return "failure was not raised inside the test method (setUp/tearDown?)"
-        if report.get("body_ran") is not True:
-            return "the test body did not run"
-        return None
-
-    try:
-        problem = verdict(bad, "failure")
-    except ValueError as exc:
-        problem = str(exc)
-    if problem:
-        raise ValueError(f"did not reproduce expected failure: {problem}")
-    try:
-        problem = verdict(root, "success")
-    except ValueError as exc:
-        problem = str(exc)
-    if problem:
-        raise ValueError(f"fixed check did not pass: {problem}")
-
-
 def prove_enforcer(event: dict) -> None:
     bad = Path(event["bad"]).resolve()
     root = Path.cwd().resolve()
@@ -781,9 +526,6 @@ def prove_enforcer(event: dict) -> None:
     fixture_source = bad / relative
     if not fixture_source.is_file() or fixture_source.read_bytes() != source.read_bytes():
         raise ValueError(f"enforcer differs between project and bad fixture: {relative}")
-    if event.get("expect_test") is not None:
-        prove_test(event, root, bad, relative)
-        return
     command_uses_enforcer = False
     for argument in event["check"]:
         path = Path(argument)
@@ -796,7 +538,7 @@ def prove_enforcer(event: dict) -> None:
         raise ValueError("--check command must invoke the declared --enforcer file")
 
     def contains_expected(output: str) -> bool:
-        if TRACEBACK in output:
+        if "Traceback (most recent call last):" in output:
             return False
         if event.get("expect") is not None:
             return event["expect"] in output.splitlines()
@@ -807,7 +549,7 @@ def prove_enforcer(event: dict) -> None:
         raise ValueError(f"did not reproduce expected failure: exit {red.returncode}\n{red.stdout}")
     green = run_check(event["check"], root)
     if (green.returncode or contains_expected(green.stdout)
-            or TRACEBACK in green.stdout):
+            or "Traceback (most recent call last):" in green.stdout):
         raise ValueError(f"fixed check did not pass: exit {green.returncode}\n{green.stdout}")
 
 
