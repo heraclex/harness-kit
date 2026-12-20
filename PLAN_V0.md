@@ -1,5 +1,7 @@
 # Harness Kit adoption plan
 
+> **Superseded by [PLAN_V1.md](PLAN_V1.md).** Kept for reference; do not update.
+
 **Goal:** Let a generated team finish an approved worklist across sessions, stop
 when a decision is needed, and show whether each harness change improved results.
 This is a roadmap, not permission to run unattended or change a project's settings.
