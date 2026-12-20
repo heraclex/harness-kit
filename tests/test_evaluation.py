@@ -234,9 +234,11 @@ class EvaluationTests(unittest.TestCase):
         preview = json.loads(subprocess.check_output([
             sys.executable, SCRIPT, suite_path, "--runtime", "claude", "--model", "fixed-model",
         ], cwd=self.root))
-        self.assertEqual(preview["pairs"], 4)
-        self.assertEqual(preview["max_calls"], 9)
+        self.assertEqual(preview["pairs"], 8)
+        self.assertEqual(preview["max_calls"], 18)
         suite = json.loads(suite_path.read_text(encoding="utf-8"))
+        self.assertEqual(suite["trials"], 2)
+        self.assertEqual(suite["min_net_wins"], 2)
         self.assertEqual(
             [case["id"] for case in suite["cases"]],
             ["clean-finish", "reworded-repeat", "interrupted-resume", "required-human-stop"],
