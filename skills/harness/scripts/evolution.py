@@ -191,11 +191,18 @@ def parse_args(argv: list[str]) -> dict:
     promote = commands.add_parser("promote")
     promote.add_argument("category")
     promote.add_argument("--bad", required=True)
-    promote.add_argument("--expect", required=True)
+    promote.add_argument("--enforcer", required=True,
+                         help="relative path to the trusted check script")
+    expected = promote.add_mutually_exclusive_group(required=True)
+    expected.add_argument("--expect", help="expected complete output line")
+    expected.add_argument("--expect-contains", dest="expect_contains",
+                           help="expected output substring; tracebacks are rejected")
 
     split = argv.index("--") if "--" in argv else len(argv)
     event = vars(parser.parse_args(argv[:split]))
     for name, text in event.items():
+        if text is None:
+            continue
         if not text.strip():
             parser.error(f"{name} cannot be blank")
         if name in ("category", "gate", "role") and not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", text):
@@ -219,14 +226,46 @@ def run_check(check: list[str], cwd: Path) -> subprocess.CompletedProcess:
 
 def prove_enforcer(event: dict) -> None:
     bad = Path(event["bad"]).resolve()
-    if bad == Path.cwd():
+    root = Path.cwd().resolve()
+    if bad == root:
         raise ValueError("replay in a separate known-bad fixture")
+    declared = Path(event["enforcer"])
+    if declared.is_absolute():
+        raise ValueError("--enforcer must be relative to the project root")
+    source = (root / declared).resolve()
+    try:
+        relative = source.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("--enforcer must resolve inside the project root") from exc
+    if not source.is_file():
+        raise ValueError(f"enforcer file does not exist: {relative}")
+    fixture_source = bad / relative
+    if not fixture_source.is_file() or fixture_source.read_bytes() != source.read_bytes():
+        raise ValueError(f"enforcer differs between project and bad fixture: {relative}")
+    command_uses_enforcer = False
+    for argument in event["check"]:
+        path = Path(argument)
+        if not path.is_absolute():
+            path = root / path
+        if path.resolve() == source:
+            command_uses_enforcer = True
+            break
+    if not command_uses_enforcer:
+        raise ValueError("--check command must invoke the declared --enforcer file")
+
+    def contains_expected(output: str) -> bool:
+        if "Traceback (most recent call last):" in output:
+            return False
+        if event.get("expect") is not None:
+            return event["expect"] in output.splitlines()
+        return event["expect_contains"] in output
+
     red = run_check(event["check"], bad)
-    # A substring can also occur in source code quoted by an unrelated traceback.
-    if red.returncode != 1 or event["expect"] not in red.stdout.splitlines():
+    if not 1 <= red.returncode <= 125 or not contains_expected(red.stdout):
         raise ValueError(f"did not reproduce expected failure: exit {red.returncode}\n{red.stdout}")
-    green = run_check(event["check"], Path.cwd())
-    if green.returncode or event["expect"] in green.stdout.splitlines():
+    green = run_check(event["check"], root)
+    if (green.returncode or contains_expected(green.stdout)
+            or "Traceback (most recent call last):" in green.stdout):
         raise ValueError(f"fixed check did not pass: exit {green.returncode}\n{green.stdout}")
 
 
