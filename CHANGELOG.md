@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [0.0.4] - Unreleased
+## [0.0.4] - 2026-12-20
 
 - Add opt-in M1 blind A/B evaluation (`skills/harness/scripts/evaluation.py`) for
   Claude Code, native VS Code GitHub Copilot subagents, and Copilot CLI, with
