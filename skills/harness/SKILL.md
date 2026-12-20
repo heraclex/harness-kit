@@ -258,7 +258,7 @@ Include follow-up triggers (`re-run`, `update`, `revise`, `refine`, `fix part of
 
 #### 5-6. Long-running teams (when approved)
 
-Apply `references/evolution-loop.md` to the chosen template. Have the lead own the shared ledger and execute checks outside Workflow scripts. Wire `status` and role `brief` into dispatch, class-based `fail` routing into retries and `finish` into sign-off. Preserve stricter project limits. Required failures or missing evidence override any partial-success fallback.
+Apply `references/evolution-loop.md` to the chosen template. Have the lead own the shared ledger and execute checks outside Workflow scripts. Wire `status` and role `brief` into dispatch, class-based `fail` routing into retries and `finish` into sign-off. Freeze scope with `plan`, gate completion on `next`, pass `--role` to `start`/`fail`, and log forks with `decisions.py`. Preserve stricter project limits. Required failures or missing evidence override any partial-success fallback.
 
 ### Phase 6: Verification & Testing
 

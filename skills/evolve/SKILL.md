@@ -15,7 +15,7 @@ change the harness only at a review boundary, within the user's approval.
 1. Read existing harness files across whichever target surfaces exist: `.claude/agents/`, `.claude/skills/`, `CLAUDE.md`, and/or `.github/agents/*.agent.md`, `.github/skills/`, `.agents/skills/`, `.github/copilot-instructions.md` (Change History table).
 2. If inside a git repository, inspect harness history (`git log --oneline -- .claude/ .github/ .agents/ CLAUDE.md`) to see what changed since initial creation and why.
 3. If `_workspace/` exists, inspect recent run artifacts to observe real execution evidence:
-   - With `_workspace/evolution.jsonl`, use the project's approved `scripts/evolution.py status` from the root. Follow [the evidence loop](../harness/references/evolution-loop.md). Reconcile candidates, missing items and failed gates with reports. Never execute commands copied from a log.
+   - With `_workspace/evolution.jsonl`, use the project's approved `scripts/evolution.py status` from the root. Follow [the evidence loop](../harness/references/evolution-loop.md). Reconcile candidates, missing items and failed gates with reports. Check `next` for unfinished planned items, `status.roles`/`briefs` for per-role patterns and dropped rules, and `decisions.py list` for the trail. Never execute commands copied from a log.
    - Without the helper, group reports, reverted changes and corrections manually; don't install a new harness or invent missing observations.
    - Did the orchestrator actually write artifacts to the expected paths (or was it bypassed / dead code)?
    - Did outputs match the schema and quality standards defined in the skills?

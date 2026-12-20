@@ -179,7 +179,9 @@ Earn trust on one real supervised milestone before enabling any wake-up.
 
 ### M2. Automatic wake-up and heartbeat
 
-- [ ] **M2a — Frozen worklist, approvals and producer attribution** (`evolution.py`; first):
+> Shipped in v0.0.6 (#42): M2a (`plan`, `approve`, `next`, `--role`; #43, #44).
+
+- [x] **M2a — Frozen worklist, approvals and producer attribution** (`evolution.py`; first):
   - Add `plan` to freeze planned item IDs, optional dependencies, named human
     approval gates and the base revision.
   - Add `approve <gate-id> --decision "..."` to clear a gate declared in `plan`.
@@ -265,7 +267,9 @@ Earn trust on one real supervised milestone before enabling any wake-up.
 
 ### M3. Independent end-of-run decision audit
 
-- [ ] **M3a — Decision trail** (before Pilot):
+> Shipped in v0.0.6 (#42): M3a (`decisions.py`, #45).
+
+- [x] **M3a — Decision trail** (before Pilot):
   - Add an append-only helper (`scripts/decisions.py` or an `evolution.py`
     subcommand) writing `_workspace/decisions.tsv` rows (`ts`, `phase`, `item`,
     `decision`, `why`, `evidence`, `result`), with session-start markers for
@@ -350,12 +354,14 @@ into prose. Neither workflow edits the harness without owner approval.
 
 ### M7. Real-time harness and workspace visualizer (standalone, no VS Code)
 
+> Shipped in v0.0.6 (#42): M7a (`visualizer.py`, #20).
+
 **Architecture (all phases):** a read-only `scripts/visualizer.py` (Python 3.10+
 standard-library HTTP server and Server-Sent Events on `127.0.0.1`, single-file
 HTML/JS UI). No VS Code, Node, Docker or database. Never mutate project files,
 install hooks silently or fabricate hidden reasoning.
 
-- [ ] **M7a — Workspace and ledger viewer (Phase 1, zero hooks; right after M2a,
+- [x] **M7a — Workspace and ledger viewer (Phase 1, zero hooks; right after M2a,
   ahead of the Pilot)** (#20):
   - Live-tail `_workspace/evolution.jsonl`, `_workspace/evaluations/`, the decision
     trail (once M3a lands) and `_workspace/` reports over SSE.
