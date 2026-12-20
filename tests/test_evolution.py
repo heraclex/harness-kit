@@ -222,6 +222,7 @@ class EvolutionTests(unittest.TestCase):
         self.finish("A")
         code = (
             "import atexit\n"
+            "import os\n"
             "import unittest\n"
             "from pathlib import Path\n"
             "print('Traceback (most recent call last):')\n"
@@ -229,9 +230,14 @@ class EvolutionTests(unittest.TestCase):
             "    raise ImportError('missing contract')\n"
             "if Path('forge').exists():\n"
             f"    atexit.register(print, {self.FORGED!r})\n"
+            "if Path('exit-late').exists():\n"
+            "    atexit.register(os._exit, 42)\n"
             "class T(unittest.TestCase):\n"
             "    def setUp(self):\n"
             "        self.assertFalse(Path('setup-broken').exists())\n"
+            "    def tearDown(self):\n"
+            "        if Path('teardown-skip').exists():\n"
+            "            self.skipTest('late skip')\n"
             "    def test_contract(self):\n"
             "        \"\"\"The wrapper is part of the contract.\"\"\"\n"
             "        print('FAIL: noise\\nTraceback (most recent call last):')\n"
@@ -313,6 +319,8 @@ class EvolutionTests(unittest.TestCase):
             ("broken-import", "", self.TEST_ID, "failure: could not load"),
             ("result", "skip", self.TEST_ID, "failure: outcome skip"),
             ("forge", "", self.TEST_ID, "failure: outcome error"),  # Forged JSON lacks the nonce.
+            ("exit-late", "", self.TEST_ID, "failure: runner exited 42 after reporting"),
+            ("teardown-skip", "", self.TEST_ID, "failure: outcome mixed ['failure', 'skip']"),
         ]
         for name, content, test_id, error in cases:
             with self.subTest(fixture=name, content=content):
@@ -334,8 +342,60 @@ class EvolutionTests(unittest.TestCase):
         (self.root / "setup-broken").write_text("", encoding="utf-8")
         self.promote_test(error="fixed check did not pass: outcome failure")
         (self.root / "setup-broken").unlink()
+        (self.root / "exit-late").write_text("", encoding="utf-8")
+        self.promote_test(error="fixed check did not pass: runner exited 42 after reporting")
+        (self.root / "exit-late").unlink()
         self.assertEqual(self.log.read_bytes(), before)
         self.promote_test()  # Forged trailing JSON on the fixed run is ignored too.
+
+    def test_promote_test_mode_runs_only_test_bodies_from_the_enforcer(self):
+        bad = self.unittest_enforcer()
+        enforcer = (
+            "import unittest\n"
+            "from tests import base_x, wrap_x\n"
+            "class Inherited(base_x.Base):\n"
+            "    pass\n"
+            "class Assigned(unittest.TestCase):\n"
+            "    test_contract = base_x.Base.test_contract\n"
+            "class Wrapped(unittest.TestCase):\n"
+            "    @wrap_x.wrap\n"
+            "    def test_contract(self):\n"
+            "        from pathlib import Path\n"
+            "        self.assertEqual(Path('result').read_text(), 'ok')\n"
+        )
+        base = (
+            "import unittest\n"
+            "class Base(unittest.TestCase):\n"
+            "    def test_contract(self):\n"
+            "        self.assertTrue({})\n"
+        )
+        wrap = (
+            "import functools\n"
+            "def wrap(test):\n"
+            "    @functools.wraps(test)\n"
+            "    def run(self):\n"
+            "        {}\n"
+            "    return run\n"
+        )
+        for folder, ok in ((self.root, True), (bad, False)):
+            (folder / "tests/test_inherit.py").write_text(enforcer, encoding="utf-8")
+            (folder / "tests/base_x.py").write_text(base.format(ok), encoding="utf-8")
+            (folder / "tests/wrap_x.py").write_text(
+                wrap.format("return None" if ok else "return test(self)"), encoding="utf-8")
+        before = self.log.read_bytes()
+        for test_id, error in (
+            ("tests.test_inherit.Inherited.test_contract", "test body is defined in"),
+            ("tests.test_inherit.Assigned.test_contract", "test body is defined in"),
+            ("tests.test_inherit.Wrapped.test_contract",
+             "fixed check did not pass: the test body did not run"),
+        ):
+            with self.subTest(test_id=test_id):
+                self.promote_test(test_id, enforcer="tests/test_inherit.py", error=error)
+        self.assertEqual(self.log.read_bytes(), before)
+        (self.root / "tests/wrap_x.py").write_text(wrap.format("return test(self)"),
+                                                     encoding="utf-8")
+        self.assertEqual(self.promote_test("tests.test_inherit.Wrapped.test_contract",
+                                           enforcer="tests/test_inherit.py")["state"], "enforced")
 
     def test_replayed_promote_expectations_are_validated(self):
         check = ["python3", "check.py"]

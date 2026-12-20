@@ -644,22 +644,38 @@ except BaseException as exc:
     emit(load_error=f"{name(type(exc))}: {exc}")
     raise SystemExit(0)
 result = Result(code)
-suite.run(result)
+body_ran = False
+
+
+def profile(frame, event, arg):
+    global body_ran
+    if event == "call" and frame.f_code is code:
+        body_ran = True
+
+
+# A wrapper may return without calling the test body; only a body that ran can pass.
+sys.setprofile(profile)
+try:
+    suite.run(result)
+finally:
+    sys.setprofile(None)
 outcomes = [event[0] for event in result.events]
 failures = [event for event in result.events if event[0] == "failure"]
 if "error" in outcomes:
     outcome = "error"
-elif failures:
+elif failures and len(failures) == len(outcomes):
     outcome = "failure"
 elif outcomes == ["success"]:
     outcome = "success"
 else:
     outcome = outcomes[0] if len(set(outcomes)) == 1 else "mixed"
-emit(tests_run=result.testsRun, outcome=outcome,
+emit(tests_run=result.testsRun, outcome=outcome, outcomes=outcomes,
      exception=failures[0][1] if failures else None,
      assertion=bool(failures) and all(event[2] for event in failures),
      in_test_method=bool(failures) and all(event[3] for event in failures),
-     module_file=os.path.realpath(module.__file__ or ""))
+     body_ran=body_ran,
+     module_file=os.path.realpath(module.__file__ or ""),
+     test_file=os.path.realpath(code.co_filename))
 """
 
 
@@ -695,6 +711,8 @@ def run_test(check: list[str], cwd: Path, test_id: str) -> dict:
         raise ValueError("runner report is not an object")
     if "load_error" in report:
         raise ValueError(f"could not load {test_id}: {report['load_error']}\n{run.stdout}")
+    if run.returncode != 0:
+        raise ValueError(f"runner exited {run.returncode} after reporting\n{run.stdout}")
     return report
 
 
@@ -713,16 +731,22 @@ def prove_test(event: dict, root: Path, bad: Path, relative: Path) -> None:
 
     def verdict(tree: Path, expect: str) -> str | None:
         report = run_test(event["check"], tree, test_id)
-        if report.get("module_file") != str((tree / relative).resolve()):
+        enforcer = str((tree / relative).resolve())
+        if report.get("module_file") != enforcer:
             return f"{test_id} loaded from {report.get('module_file')}, not the enforcer"
-        if report.get("tests_run") != 1:
+        if report.get("test_file") != enforcer:
+            return f"{test_id} test body is defined in {report.get('test_file')}, not the enforcer"
+        if type(report.get("tests_run")) is not int or report["tests_run"] != 1:
             return f"expected exactly one test to run, ran {report.get('tests_run')}"
         if report.get("outcome") != expect:
-            return f"outcome {report.get('outcome')} (exception {report.get('exception')})"
+            return (f"outcome {report.get('outcome')} {report.get('outcomes')} "
+                    f"(exception {report.get('exception')})")
         if expect == "failure" and report.get("assertion") is not True:
             return f"failure raised {report.get('exception')}, not an AssertionError"
         if expect == "failure" and report.get("in_test_method") is not True:
             return "failure was not raised inside the test method (setUp/tearDown?)"
+        if report.get("body_ran") is not True:
+            return "the test body did not run"
         return None
 
     try:
