@@ -69,13 +69,13 @@ def append_row(path: Path, values: dict) -> dict:
                 if scratch.split("\n", 1)[0] != HEADER:
                     raise ValueError("unexpected header; refusing to append")
                 rows = read_rows(path)
-            supersedes = values.get("supersedes", "")
-            if supersedes and supersedes not in {row["id"] for row in rows}:
+            supersedes = values.get("supersedes")
+            if supersedes is not None and supersedes not in {row["id"] for row in rows}:
                 raise ValueError(f"--supersedes {supersedes}: no such id")
             row = {
                 "id": str(int(rows[-1]["id"]) + 1 if rows else 1),
                 "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                **{key: sanitize(values.get(key, "")) for key in COLUMNS[2:]},
+                **{key: sanitize(values.get(key) or "") for key in COLUMNS[2:]},
             }
             line = "\t".join(row[key] for key in COLUMNS) + "\n"
             if not data:
@@ -110,7 +110,7 @@ def main() -> None:
         add.add_argument(f"--{name}", type=required, required=True)
     add.add_argument("--evidence", default="")
     add.add_argument("--result", default="")
-    add.add_argument("--supersedes", default="")
+    add.add_argument("--supersedes")
     session = commands.add_parser("session", help="append a session-start marker")
     session.add_argument("--note", type=required, required=True)
     show = commands.add_parser("list", help="show the trail (read-only)")
@@ -119,7 +119,8 @@ def main() -> None:
     args = parser.parse_args()
     try:
         if args.command == "list":
-            rows = [r for r in read_rows(TRAIL) if args.item in (None, r["item"])]
+            item = None if args.item is None else sanitize(args.item)
+            rows = [r for r in read_rows(TRAIL) if item in (None, r["item"])]
             print(json.dumps(rows, indent=2) if args.json else table(rows))
         elif args.command == "session":
             values = {"phase": "session", "item": "-", "decision": "start", "why": args.note}

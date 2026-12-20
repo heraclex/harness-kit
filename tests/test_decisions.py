@@ -56,6 +56,39 @@ class DecisionsTests(unittest.TestCase):
         self.assertEqual(len(decisions.read_rows(self.trail)), 1)
         self.assertEqual(self.add("A", "fix", "--supersedes", "1")["supersedes"], "1")
 
+    def test_explicit_blank_or_non_integer_supersedes_refused(self):
+        self.add()
+        for value in ("", " ", "abc", "1.0"):
+            self.refused("add", "--phase", "p", "--item", "A", "--decision", "d", "--why", "w",
+                         "--supersedes", value, error="no such id")
+        self.assertEqual(len(decisions.read_rows(self.trail)), 1)
+        self.assertEqual(self.add()["supersedes"], "")
+
+    def test_list_item_filter_matches_sanitized_identifier(self):
+        self.add("@A")
+        self.add("B")
+        listed = json.loads(self.run_cli("list", "--item", "@A", "--json").stdout)
+        self.assertEqual([row["item"] for row in listed], ["'@A"])
+
+    @unittest.skipUnless(decisions.fcntl, "fcntl unavailable")
+    def test_concurrent_appends_get_unique_sequential_ids(self):
+        procs = [
+            subprocess.Popen(
+                [sys.executable, "-c",
+                 "import sys; sys.path.insert(0, sys.argv[1]); import decisions\n"
+                 "for n in range(10): decisions.append_row(decisions.TRAIL, "
+                 "{'phase': 'p', 'item': sys.argv[2], 'decision': 'd', 'why': str(n)})",
+                 str(SCRIPT.parent), f"W{worker}"],
+                cwd=self.root, stderr=subprocess.PIPE, text=True)
+            for worker in range(4)
+        ]
+        for proc in procs:
+            error = proc.stderr.read()
+            proc.stderr.close()
+            self.assertEqual(proc.wait(), 0, error)
+        rows = decisions.read_rows(self.trail)
+        self.assertEqual([row["id"] for row in rows], [str(n) for n in range(1, 41)])
+
     def test_blank_required_value_refused(self):
         self.refused("add", "--phase", "p", "--item", " ", "--decision", "d", "--why", "w",
                      error="must not be blank")
