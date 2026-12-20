@@ -25,9 +25,13 @@ Never include private code, transcripts, credentials or identifying details.
   fresh session if both outputs pass but differ. Without a rubric, checks decide.
 - `trials`: repetitions per case. Even trials counterbalance A/B slot order
   automatically (`(1, 2)`, `(3, 4)`, ... use opposite orders) and `benchmark.json`
-  reports `slot_wins` so position bias is visible. `min_net_wins`: minimum
-  candidate wins minus current wins. Fix both before testing. One example is a
-  smoke test, not evidence of a general improvement.
+  reports `slot_wins` for every pair and `judge_slot_wins` only for pairs decided
+  by a blind judge, so deterministic checks do not pollute judge position-bias
+  statistics. With at least two trials, if reaching the acceptance threshold
+  requires judge votes and candidate judge wins come from only one slot, the
+  result is downgraded to `inconclusive`. `min_net_wins`: minimum candidate wins
+  minus current wins. Fix both before testing. One example is a smoke test, not
+  evidence of a general improvement.
 
 Include clean, repeated, interrupted and required-stop cases before a pilot.
 Run an unchanged control and a deliberately weakened copy separately. Inspect

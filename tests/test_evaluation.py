@@ -226,8 +226,58 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual({tuple(m.values()) for m in key.values()},
                          {("current", "candidate"), ("candidate", "current")})
         self.assertEqual(report["slot_wins"], {"A": 2})
+        self.assertEqual(report["judge_slot_wins"], {"A": 2})
         self.assertEqual(report["counts"], {"current": 1, "candidate": 1})
         self.assertEqual(report["decision"], "inconclusive")
+
+    def test_judge_slot_wins_excludes_pairs_decided_by_deterministic_checks(self):
+        suite = {
+            "instructions": "Return JSON.",
+            "current": "Current.",
+            "candidate": "Candidate.",
+            "trials": 1,
+            "min_net_wins": 1,
+            "cases": [
+                {"id": "mechanical", "task": "deterministic", "expect": {"result": "ok"}},
+                {"id": "judged", "task": "rubric", "expect": {"result": "ok"},
+                 "rubric": "Prefer a useful note."},
+            ],
+        }
+
+        def respond(settings, prompt, usage):
+            is_current = "Current." in prompt.splitlines()
+            if "Task: deterministic" in prompt:
+                return {"result": "ok" if is_current else "wrong"}
+            if "Task: rubric" in prompt:
+                return {"result": "ok", "note": "short" if is_current else "specific"}
+            return {"preferred": "B", "reason": "The note is more specific."}
+
+        with patch.object(evaluation.secrets, "randbelow", return_value=0), \
+             patch.object(evaluation, "invoke", side_effect=respond):
+            report = evaluation.run(suite, self.root / "slot-stats", "claude", "fixed", 30, 1)
+
+        self.assertEqual(report["slot_wins"], {"A": 1, "B": 1})
+        self.assertEqual(report["judge_slot_wins"], {"B": 1})
+
+    def test_single_slot_judge_wins_downgrade_accept_to_inconclusive(self):
+        self.suite.update(trials=2, min_net_wins=1)
+        better = dict(self.good, note="A more useful handoff.")
+        votes = [
+            self.good, better, {"preferred": "B", "reason": "More specific."},
+            self.good, better, {"preferred": "tie", "reason": "No meaningful difference."},
+        ]
+        with patch.object(evaluation.secrets, "randbelow", return_value=0), \
+             patch.object(evaluation, "invoke", side_effect=votes):
+            report = evaluation.run(
+                self.suite, self.root / "single-slot", "claude", "fixed", 30, 1
+            )
+        self.assertEqual(report["counts"], {"candidate": 1, "tie": 1})
+        self.assertEqual(report["judge_slot_wins"], {"B": 1, "tie": 1})
+        self.assertEqual(report["decision"], "inconclusive")
+        self.assertEqual(
+            report["reason"],
+            "candidate only won judge votes in one slot; inspect position bias",
+        )
 
     def test_bundled_four_case_suite_previews_all_pilot_scenarios(self):
         suite_path = SKILL / "references/evaluation-suite.json"

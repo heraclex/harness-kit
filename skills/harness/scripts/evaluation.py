@@ -356,6 +356,9 @@ def evaluate(suite: dict, target: Path, settings: dict, pairs: list, key: dict) 
                 failed.append(pair["id"])
     counts = Counter(pair["winner"] for pair in pairs)
     slot_wins = Counter(pair["grade"] for pair in pairs)
+    judge_slot_wins = Counter(
+        pair["grade"] for pair in pairs if "review" in pair
+    )
     costs = [usage.get("cost_usd") for pair in pairs for usage in pair["usage"].values()]
     margin = counts["candidate"] - counts["current"]
     if suite["current"] == suite["candidate"]:
@@ -367,11 +370,27 @@ def evaluate(suite: dict, target: Path, settings: dict, pairs: list, key: dict) 
     elif margin < 0:
         decision, reason = "reject", "current won more pairs"
     elif margin >= suite["min_net_wins"]:
-        decision, reason = "accept", "target met; owner review required"
+        deterministic_margin = sum(
+            pair["winner"] == "candidate" for pair in pairs if "review" not in pair
+        ) - sum(
+            pair["winner"] == "current" for pair in pairs if "review" not in pair
+        )
+        candidate_judge_slots = {
+            pair["grade"] for pair in pairs
+            if "review" in pair and pair["winner"] == "candidate"
+        }
+        if (suite["trials"] >= 2
+                and deterministic_margin < suite["min_net_wins"]
+                and len(candidate_judge_slots) == 1):
+            decision = "inconclusive"
+            reason = "candidate only won judge votes in one slot; inspect position bias"
+        else:
+            decision, reason = "accept", "target met; owner review required"
     else:
         decision, reason = "inconclusive", "net wins below target"
     report = {"decision": decision, "reason": reason, "counts": dict(counts),
-              "slot_wins": dict(slot_wins), "calls": len(costs),
+              "slot_wins": dict(slot_wins), "judge_slot_wins": dict(judge_slot_wins),
+              "calls": len(costs),
               "cost_usd": round(sum(costs), 8) if costs and None not in costs else None, "pairs": pairs}
     write(target / "benchmark.json", report)
     return report
