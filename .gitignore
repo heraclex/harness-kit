@@ -1,5 +1,6 @@
 .DS_Store
 .claude/
+.idea/
 _workspace/
 __pycache__/
 *.pyc
