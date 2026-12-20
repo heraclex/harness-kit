@@ -178,22 +178,24 @@ class Ledger:
         }
 
     def apply_plan(self, event: dict) -> dict:
-        items, gates = list(event["items"]), list(event.get("gates") or [])
-        needs = event.get("needs") or {}
-        amend, decision = bool(event.get("amend")), event.get("decision")
+        items, gates = event["items"], event.get("gates", [])
+        needs, base = event.get("needs", {}), event.get("base")
+        amend, decision = event.get("amend", False), event.get("decision")
+        if not (is_names(items) and is_names(gates) and isinstance(needs, dict)
+                and all(isinstance(key, str) and is_names(deps) for key, deps in needs.items())
+                and isinstance(amend, bool) and (base is None or isinstance(base, str))):
+            raise ValueError("malformed plan event")
         if self.plan is None and amend:
             raise ValueError("no plan to amend: run plan without --amend first")
         if self.plan is not None and not amend:
             raise ValueError("plan is frozen: add to it with --amend --decision")
-        if amend and not (decision or "").strip():
+        if amend and not (isinstance(decision, str) and decision.strip()):
             raise ValueError("--amend requires --decision")
         if not amend and decision is not None:
             raise ValueError("--decision is only recorded with --amend")
         if self.plan is None and not items:
             raise ValueError("plan at least one item")
-        if amend and not (items or gates or needs):
-            raise ValueError("an amendment must add items, gates or dependencies")
-        old = self.plan or {"items": [], "gates": [], "needs": {}, "base": event.get("base"), "approved": {}}
+        old = self.plan or {"items": [], "gates": [], "needs": {}, "base": base, "approved": {}}
         seen = set(old["items"]) | set(old["gates"])
         for name, pattern in [(n, ITEM_ID) for n in items] + [(g, SLUG) for g in gates]:
             if not isinstance(name, str) or not re.fullmatch(pattern, name):
@@ -207,16 +209,23 @@ class Ledger:
                 raise ValueError(f"include started items in the plan: {', '.join(missing)}")
         all_items, all_gates = old["items"] + items, old["gates"] + gates
         merged = {key: list(deps) for key, deps in old["needs"].items()}
+        added = 0
         for target, deps in needs.items():
             if target not in all_items:
                 raise ValueError(f"--needs target is not a planned item: {target}")
-            if amend and target in self.items:
-                raise ValueError(f"cannot add dependencies to started item: {target}")
             for dep in deps:
                 if dep not in all_items and dep not in all_gates:
                     raise ValueError(f"unknown dependency for {target}: {dep}")
-                if dep not in merged.setdefault(target, []):
-                    merged[target].append(dep)
+                if dep in merged.setdefault(target, []):
+                    continue
+                met = (dep in old["approved"] if dep in all_gates
+                       else dep in self.items and self.items[dep].action == "done")
+                if target in self.items and not met:
+                    raise ValueError(f"started item {target} cannot depend on unmet {dep}")
+                merged[target].append(dep)
+                added += 1
+        if amend and not (items or gates or added):
+            raise ValueError("an amendment must add new items, gates or dependencies")
         cycle = find_cycle(all_items, merged)
         if cycle:
             raise ValueError(f"dependency cycle: {' -> '.join(cycle)}")
@@ -256,7 +265,7 @@ class Ledger:
                 raise ValueError(f"gate not declared in the plan: {gate}")
             if gate in self.plan["approved"]:
                 raise ValueError(f"gate already approved: {gate}")
-            if not str(event["decision"]).strip():
+            if not (isinstance(event["decision"], str) and event["decision"].strip()):
                 raise ValueError("approve requires --decision")
             self.plan["approved"][gate] = event["decision"]
             return self.status()["plan"]
@@ -337,6 +346,10 @@ class Ledger:
                     self.apply(event)
                 except (KeyError, TypeError, ValueError) as exc:
                     raise ValueError(f"{LOG} line {number}: {exc}") from exc
+
+
+def is_names(value) -> bool:
+    return isinstance(value, list) and all(isinstance(name, str) for name in value)
 
 
 def find_cycle(items: list[str], needs: dict[str, list[str]]) -> list[str]:

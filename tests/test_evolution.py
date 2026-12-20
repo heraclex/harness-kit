@@ -381,3 +381,75 @@ class EvolutionTests(unittest.TestCase):
         self.assertEqual(briefs["qa"], {
             "active": [f"check-{i}" for i in reversed(range(1, 6))], "dropped": ["check-0"],
         })
+
+    def write_ledger(self, *events):
+        self.log.parent.mkdir(exist_ok=True)
+        with self.log.open("a", encoding="utf-8") as stream:
+            for event in events:
+                stream.write(json.dumps(event) + "\n")
+
+    def test_legacy_ledger_written_without_plan_can_adopt_one(self):
+        check = list(CHECK)
+        self.write_ledger(
+            {"op": "start", "item": "A", "check": check},
+            {"op": "finish", "item": "A", "evidence": "v0.0.5", "check": check, "exit": 0},
+            {"op": "start", "item": "B", "check": check},
+        )
+        self.cli("plan", "A", "B", "C", "--needs", "B=A", "--needs", "C=B")
+        report = self.cli("next")
+        self.assertEqual((report["planned"], report["verified"]), (3, 1))
+        self.assertEqual(report["in_progress"], [{"item": "B", "action": "build"}])
+        self.assertEqual((report["blocked"], report["next"]), ({"C": ["B"]}, "B"))
+        status = self.cli("status")
+        self.assertEqual(status["plan"]["items"], ["A", "B", "C"])
+        self.assertEqual(status["finished"], 1)
+
+    def test_started_items_cannot_gain_unmet_dependencies(self):
+        self.start("B")
+        self.cli("plan", "A", "B", "--gate", "design", "--needs", "B=A,design",
+                 error="started item B cannot depend on unmet A")
+        self.cli("plan", "A", "B", "--gate", "design")
+        self.cli("plan", "--needs", "B=design", "--amend", "--decision", "x",
+                 error="started item B cannot depend on unmet design")
+        self.start("A")
+        self.finish("A")
+        self.cli("approve", "design", "--decision", "approved")
+        self.cli("plan", "--needs", "B=A,design", "--amend", "--decision", "record met order")
+        self.assertEqual(self.cli("status")["plan"]["needs"], {"B": ["A", "design"]})
+
+    def test_malformed_replayed_plan_and_approve_events_are_rejected(self):
+        plan = {"op": "plan", "items": ["A"], "gates": ["release"], "needs": {},
+                "base": None, "amend": False, "decision": None}
+        bad_events = [
+            {"op": "approve", "gate": "release", "decision": None},
+            {"op": "approve", "gate": "release", "decision": "  "},
+            {**plan, "op": "plan", "items": ["B"], "amend": True, "decision": 7},
+            {**plan, "items": "B", "amend": True, "decision": "x"},
+            {**plan, "items": [], "needs": {"A": "release"}, "amend": True, "decision": "x"},
+        ]
+        for bad in bad_events:
+            with self.subTest(bad=bad):
+                self.log.unlink(missing_ok=True)
+                self.write_ledger(plan, bad)
+                self.cli("next", error="line 2")
+        self.log.unlink()
+        self.write_ledger({**plan, "gates": [["release"]]})
+        self.cli("status", error="malformed plan event")
+
+    def test_amendment_must_add_something_and_keeps_approvals_and_base(self):
+        self.cli("plan", "A", "B", "--gate", "design", "--needs", "B=A", "--base", "abc123")
+        self.cli("approve", "design", "--decision", "signed off")
+        before = self.log.read_bytes()
+        self.cli("plan", "--needs", "B=A", "--amend", "--decision", "restate", error="must add new")
+        self.cli("plan", "--amend", "--decision", "nothing", error="must add new")
+        self.assertEqual(self.log.read_bytes(), before)
+        self.cli("plan", "C", "--amend", "--decision", "more scope", "--base", "def456")
+        plan = self.cli("status")["plan"]
+        self.assertEqual(plan["base"], "abc123")
+        self.assertEqual(plan["approved"], {"design": "signed off"})
+        self.assertEqual(plan["items"], ["A", "B", "C"])
+
+    def test_default_base_is_null_outside_git(self):
+        self.cli("plan", "A")
+        self.assertIsNone(self.cli("status")["plan"]["base"])
+        self.assertIsNone(json.loads(self.log.read_text())["base"])
