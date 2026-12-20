@@ -107,6 +107,21 @@ class StateTests(unittest.TestCase):
         self.assertIn("decisions_error", [a["kind"] for a in state["attention"]])
         self.assertIn("evaluations/ok/benchmark.json", [f["path"] for f in state["files"]])
 
+    def test_large_ledger_reports_once(self):
+        write_ledger(self.root, [{"op": "start", "item": f"i{n}", "check": CHECK} for n in range(2000)])
+        calls = []
+        original = visualizer.evolution.Ledger.status
+
+        def counting(ledger):
+            calls.append(1)
+            return original(ledger)
+
+        visualizer.evolution.Ledger.status = counting
+        self.addCleanup(setattr, visualizer.evolution.Ledger, "status", original)
+        state = visualizer.build_state(self.root)
+        self.assertEqual(len(state["ledger"]["items"]), 2000)
+        self.assertLessEqual(len(calls), 2)
+
     def test_signature_watches_benchmarks_beyond_listing_cap(self):
         folder = self.root / "_workspace"
         (folder / "aaa").mkdir(parents=True)

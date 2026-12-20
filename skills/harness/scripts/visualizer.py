@@ -112,25 +112,37 @@ def replay_ledger(path: Path) -> dict:
         except (ValueError, UnicodeDecodeError):
             error = fault(len(lines) + 1, "truncated or unparseable final line")
 
-    applied = 0
-    ledger = evolution.Ledger()
-    for event in events:
+    applied, ledger = len(events), evolution.Ledger()
+    for number, event in enumerate(events, 1):
         try:
             ledger.apply(event)
-            report_of(ledger)  # an event the reducer accepts but the reports cannot show is also bad
         except Exception as problem:  # noqa: BLE001 - any failure means the replay stops here
-            error = fault(applied + 1, problem)
+            error, applied = fault(number, problem), number - 1
             break
-        applied += 1
     try:
+        if applied < len(events):
+            ledger = reduce_events(events[:applied])  # drop any half-applied event
+        out["status"], out["next"] = report_of(ledger)
+    except Exception as problem:  # noqa: BLE001 - reports cannot show this data
+        applied = first_unreportable(events[:applied])
+        error = fault(applied + 1, problem) if applied < len(events) else error
         ledger = reduce_events(events[:applied])
         out["status"], out["next"] = report_of(ledger)
-    except Exception as problem:  # noqa: BLE001 - last resort: nothing reportable
-        error = error or fault(applied, problem)
-        applied = 0
     out["events"] = applied
     out["ledger_error"] = error
     return out
+
+
+def first_unreportable(events: list) -> int:
+    """Failure path only: the length of the longest prefix whose reports still work."""
+    ledger = evolution.Ledger()
+    for count, event in enumerate(events, 1):
+        ledger.apply(event)
+        try:
+            report_of(ledger)
+        except Exception:  # noqa: BLE001
+            return count - 1
+    return len(events)
 
 
 def read_verdicts(base: Path) -> tuple[list, list, list]:
