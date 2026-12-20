@@ -338,3 +338,46 @@ class EvolutionTests(unittest.TestCase):
         self.log.parent.mkdir()
         self.log.write_text('{"op": "teleport", "item": "A"}\n', encoding="utf-8")
         self.cli("status", error="written by a newer evolution.py; upgrade")
+
+    def test_roles_separate_producer_from_detecting_gate(self):
+        self.cli("start", "A", "--role", "backend", "--", *CHECK)
+        self.cli("start", "B", "--role", "frontend", "--", *CHECK)
+        self.cli("start", "A2", "--role", "Backend", "--", *CHECK, error="slug")
+        self.finding("A", "default owner", gate="qa")
+        self.cli("fail", "A", "--gate", "review", "--class", "schema", "--role", "frontend",
+                 "--evidence", "frontend sent the wrong shape")
+        self.finish("A")
+        self.finish("B")
+        status = self.cli("status")
+        self.assertEqual(status["roles"]["backend"], {
+            "failures": 1, "classes": {"contract": 1}, "caught_by": {"qa": 1},
+            "owned": 1, "finished": 1, "first_pass": 0,
+        })
+        self.assertEqual(status["roles"]["frontend"], {
+            "failures": 1, "classes": {"schema": 1}, "caught_by": {"review": 1},
+            "owned": 1, "finished": 1, "first_pass": 1,
+        })
+        self.assertEqual(status["unattributed"], 0)
+        events = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertEqual([e.get("role") for e in events if e["op"] == "fail"], ["backend", "frontend"])
+
+    def test_legacy_failures_without_roles_are_unattributed(self):
+        self.start("A")
+        self.finding("A", "no owner recorded")
+        events = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertTrue(all("role" not in e for e in events))
+        status = self.cli("status")
+        self.assertEqual((status["roles"], status["unattributed"]), ({}, 1))
+
+    def test_lessons_beyond_the_brief_limit_are_reported_as_dropped(self):
+        self.start("A")
+        for i in range(6):
+            self.finding("A", f"case {i}", f"check-{i}")
+        self.finish("A")
+        for i in range(6):
+            self.cli("lesson", f"check-{i}", "--role", "qa", "--rule", f"Probe {i}")
+        self.assertEqual(len(self.cli("brief", "qa")), 5)
+        briefs = self.cli("status")["briefs"]
+        self.assertEqual(briefs["qa"], {
+            "active": [f"check-{i}" for i in reversed(range(1, 6))], "dropped": ["check-0"],
+        })

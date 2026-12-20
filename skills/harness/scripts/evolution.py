@@ -28,6 +28,7 @@ class Item:
     attempts: Counter[str] = field(default_factory=Counter)
     evidence: str = ""
     paused: str = ""
+    role: str = ""
 
     def fail(self, category: str, evidence: str) -> None:
         self.failures += 1
@@ -73,6 +74,37 @@ class Ledger:
         self.lessons: dict[tuple[str, str], dict] = {}
         self.gates: Counter[str] = Counter()
         self.plan: dict | None = None
+        self.failures: list[tuple[str, str, str]] = []
+
+    def role_report(self) -> dict:
+        roles: dict[str, dict] = {}
+
+        def entry(role: str) -> dict:
+            return roles.setdefault(role, {"failures": 0, "classes": {}, "caught_by": {},
+                                           "owned": 0, "finished": 0, "first_pass": 0})
+
+        for item in self.items.values():
+            if item.role:
+                stats = entry(item.role)
+                stats["owned"] += 1
+                if item.action == "done":
+                    stats["finished"] += 1
+                    stats["first_pass"] += not item.failures
+        for role, category, gate in self.failures:
+            if role:
+                stats = entry(role)
+                stats["failures"] += 1
+                stats["classes"][category] = stats["classes"].get(category, 0) + 1
+                stats["caught_by"][gate] = stats["caught_by"].get(gate, 0) + 1
+        return roles
+
+    def brief_report(self) -> dict:
+        briefs: dict[str, dict] = {}
+        for category, role in reversed(self.lessons):
+            brief = briefs.setdefault(role, {"active": [], "dropped": []})
+            bucket = "active" if len(brief["active"]) < BRIEF_LIMIT else "dropped"
+            brief[bucket].append(category)
+        return briefs
 
     def status(self) -> dict:
         finished = [i for i in self.items.values() if i.action == "done"]
@@ -83,6 +115,9 @@ class Ledger:
             "gates": dict(self.gates),
             "classes": {key: asdict(value) for key, value in self.classes.items()},
             "candidates": [key for key, p in self.classes.items() if p.state in ("repeated", "regressed")],
+            "roles": self.role_report(),
+            "unattributed": sum(not role for role, _, _ in self.failures),
+            "briefs": self.brief_report(),
         }
         if self.plan is not None:
             report["plan"] = {
@@ -255,7 +290,7 @@ class Ledger:
                 unmet = self.unmet(key)
                 if unmet:
                     raise ValueError(f"blocked by: {', '.join(unmet)}")
-            self.items[key] = Item(event["check"])
+            self.items[key] = Item(event["check"], role=event.get("role", ""))
             return self.items[key].report()
         if key not in self.items:
             raise ValueError("unknown item: start it first")
@@ -276,6 +311,7 @@ class Ledger:
             category = event["category"]
             item.fail(category, event["evidence"])
             self.gates[event["gate"]] += 1
+            self.failures.append((event.get("role") or item.role, category, event["gate"]))
             self.classes.setdefault(category, Pattern()).observe(key)
         elif op == "finish":
             self.check_finish(event)
@@ -355,6 +391,8 @@ def parse_args(argv: list[str]) -> dict:
         if op == "fail":
             cmd.add_argument("--gate", required=True)
             cmd.add_argument("--class", dest="category", required=True)
+        if op in ("start", "fail"):
+            cmd.add_argument("--role")
         if op == "pause":
             cmd.add_argument("--reason", required=True)
         if op == "resume":
@@ -385,6 +423,8 @@ def parse_args(argv: list[str]) -> dict:
                 parser.error(f"use a stable lowercase slug for {name}")
             if name == "items" and not re.fullmatch(ITEM_ID, text):
                 parser.error(f"invalid item id: {text}")
+    if event["op"] in ("start", "fail") and event["role"] is None:
+        del event["role"]
     if event["op"] == "plan":
         event["gates"] = event["gates"] or []
         needs: dict[str, list[str]] = {}
@@ -486,6 +526,10 @@ def execute(ledger: Ledger, event: dict) -> dict | list:
     if op == "promote":
         ledger.boundary(event["category"])
         prove_enforcer(event)
+    elif op == "fail" and "role" not in event:
+        owner = ledger.items.get(event["item"])
+        if owner and owner.role:
+            event["role"] = owner.role
     elif op == "finish":
         ledger.check_finish(event)
         green = run_check(event["check"], Path.cwd())
