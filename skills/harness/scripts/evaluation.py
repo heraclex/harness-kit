@@ -264,8 +264,16 @@ def run(suite: dict, target: Path, runtime: str, model: str, timeout: int, limit
     write(target / "manifest.json", {"suite": suite, **settings})
     pairs = plan_pairs(suite)
     key = {}
+    first_order = {}
     for pair in pairs:
-        order = ("candidate", "current") if secrets.randbelow(2) else ("current", "candidate")
+        # Pair trials (1,2), (3,4)... in opposite slot orders so position bias is observable.
+        group = (pair["case"], (pair["trial"] - 1) // 2)
+        if group not in first_order:
+            flip = bool(secrets.randbelow(2))
+            first_order[group] = flip
+        else:
+            flip = not first_order[group]
+        order = ("candidate", "current") if flip else ("current", "candidate")
         key[pair["id"]] = dict(zip(("A", "B"), order))
     write(target / "private/key.json", key)
     if runtime == "vscode":
@@ -347,6 +355,7 @@ def evaluate(suite: dict, target: Path, settings: dict, pairs: list, key: dict) 
             if mapping[slot] == "candidate" and not all(checks.values()):
                 failed.append(pair["id"])
     counts = Counter(pair["winner"] for pair in pairs)
+    slot_wins = Counter(pair["grade"] for pair in pairs)
     costs = [usage.get("cost_usd") for pair in pairs for usage in pair["usage"].values()]
     margin = counts["candidate"] - counts["current"]
     if suite["current"] == suite["candidate"]:
@@ -361,7 +370,8 @@ def evaluate(suite: dict, target: Path, settings: dict, pairs: list, key: dict) 
         decision, reason = "accept", "target met; owner review required"
     else:
         decision, reason = "inconclusive", "net wins below target"
-    report = {"decision": decision, "reason": reason, "counts": dict(counts), "calls": len(costs),
+    report = {"decision": decision, "reason": reason, "counts": dict(counts),
+              "slot_wins": dict(slot_wins), "calls": len(costs),
               "cost_usd": round(sum(costs), 8) if costs and None not in costs else None, "pairs": pairs}
     write(target / "benchmark.json", report)
     return report

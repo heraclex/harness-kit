@@ -98,16 +98,20 @@ Ask `/harness-kit:evolve` in Claude Code or `/evolve` in VS Code Copilot:
 *"Preview an M1 comparison of the current lead handoff and a version that asks
 for a falsifiable prediction. Do not run models or apply changes yet."*
 
-From this clone, preview the included one-pair example without calling a model:
+From this clone, preview the 1-case smoke example or the 4-scenario suite
+without calling a model:
 
 ```sh
 python3 skills/harness/scripts/evaluation.py skills/harness/references/evaluation-example.json --runtime claude --model MODEL_ID
+python3 skills/harness/scripts/evaluation.py skills/harness/references/evaluation-suite.json --runtime claude --model MODEL_ID
 ```
 
 For native VS Code Copilot use `--runtime vscode --model session-default`.
 Use `--runtime copilot` with a supported model ID for the separate Copilot CLI.
 See [M1 setup, spending limits and verdicts](../skills/harness/references/evaluation-loop.md)
-before a live run. The runner compares text decisions, not entire project builds.
+before a live run. For generating a new project team with both the evidence loop
+and M1 wired in, start from [prompt_v2.template.md](../prompt_v2.template.md).
+The runner compares text decisions, not entire project builds.
 
 ## Next Steps
 

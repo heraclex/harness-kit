@@ -52,18 +52,22 @@ evidence format. M6 needs M1's comparison runner, not an external model provider
 ### M1. Automated blind A/B evaluation
 
 - [x] Provide a [text-task runner](skills/harness/references/evaluation-loop.md)
-  for Claude Code, VS Code Copilot and Copilot CLI. Synthetic comparisons exercise the
-  runner; complete the following with held-out pilot fixtures before adoption.
-  In one native Copilot smoke test, both workers chose `challenge`. The blind
-  reviewer preferred the current two-row regression test to the proposed
-  handoff asking for a falsifiable prediction. Keep the existing instruction;
-  one pair does not establish a general advantage.
-- [ ] Run the current and candidate harness on identical isolated tasks. Fix the
-  rubric, budget and acceptance threshold first. Shuffle anonymous outputs and
-  grade executable assertions before asking an independent judge about quality.
-- [ ] **Accept when:** a deliberately weakened harness loses on the seeded defect,
+  for Claude Code, VS Code Copilot and Copilot CLI, plus a 4-scenario suite
+  ([evaluation-suite.json](skills/harness/references/evaluation-suite.json))
+  covering clean finish, reworded repeat, interruption/resume and required human stop.
+- [x] Run the current and candidate harness on identical isolated tasks. Fix the
+  rubric, budget and acceptance threshold first. Shuffle anonymous outputs
+  (counterbalanced across even trials with `slot_wins` reporting) and grade
+  executable assertions before asking an independent judge about quality.
+- [x] **Accept when:** a deliberately weakened harness loses on the seeded defect,
   an unchanged control shows no systematic advantage, and an incomplete trial
   never counts as a pass. Keep per-case results, costs and the unblinding key.
+  - *Verified on Claude Code (`claude-sonnet-5-5`) & VS Code Copilot:*
+    - Weakened control (8 calls, `$0.0226`): `reject` — candidate failed `reworded-repeat` and `interrupted-resume` (current won 2–0, slot wins A:1 / B:1).
+    - Unchanged control (10 calls, `$0.0408`, balanced trials): `inconclusive` — 3 ties + 1 wording split (`slot_wins` tie:3 / B:1); self-adoption blocked.
+    - Incomplete trials (live error/schema mismatch + 25 unit tests): `inconclusive` — halts further spend, preserves all planned pairs and `private/key.json`, exits nonzero.
+    - 4-scenario suite (`claude-sonnet-5-5`, 9 calls, `$0.0304`): `accept` (all 4 deterministic checks passed; judge preferred slot B / `candidate` on `reworded-repeat`).
+    - Native VS Code Copilot smoke test (3 calls): `reject` (current won 1–0). Re-run on real project fixtures once the supervised Pilot captures them.
 
 ### M2. Automatic wake-up and heartbeat
 

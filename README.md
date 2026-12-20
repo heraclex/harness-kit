@@ -1,7 +1,7 @@
 # harness-kit
 
 <p>
-  <img src="https://img.shields.io/badge/Version-0.0.3-brightgreen.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.0.4-brightgreen.svg" alt="Version">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License"></a>
   <img src="https://img.shields.io/badge/Claude_Code-Plugin-purple.svg" alt="Claude Code Plugin">
   <img src="https://img.shields.io/badge/VS_Code-Copilot-007ACC.svg" alt="VS Code Copilot">
@@ -13,7 +13,7 @@
 “build a harness for this project.” It audits the project, proposes a team for approval,
 then generates the agents, skills, handoffs and orchestrator.
 
-[Quickstart](docs/quickstart.md) · [Install](#install) · [Adoption plan](PLAN.md)
+[Quickstart](docs/quickstart.md) · [Prompt template (v2)](prompt_v2.template.md) · [Install](#install) · [Adoption plan](PLAN.md)
 
 ## How the agent team works
 
@@ -38,7 +38,7 @@ approved runner must start the next session.
 - **Zero experimental flags.** Targets Claude Code's native multi-agent primitives out of the box.
 - **Task-driven model selection.** Assigns `fable`, `opus`, or `sonnet` per agent based on complexity, horizon, autonomy, and latency—banning unjustified blanket model pins.
 - **Continuous evolution (`/harness-kit:evolve`).** Captures deltas between your initial and current harness, generalizes execution feedback into principles, and updates agents, skills, and `CLAUDE.md` history safely.
-- **Opt-in blind evaluation (M1).** Compare one instruction change on identical text tasks with Claude Code, VS Code Copilot subagents or Copilot CLI. [Preview the example](docs/quickstart.md#optional-compare-two-harness-instructions) without spending quota.
+- **Opt-in blind A/B evaluation (M1).** Compare one instruction change on identical isolated tasks across Claude Code, VS Code Copilot subagents, or GitHub Copilot CLI with counterbalanced A/B slots, typed assertions, position-bias reporting, and owner-gated decisions. [See M1 usage](#blind-ab-evaluation-m1).
 
 ## How the harness is generated
 
@@ -111,13 +111,42 @@ evolve the harness with this feedback
 review the harness run and improve it
 ```
 
-See [docs/quickstart.md](docs/quickstart.md) for a 5-minute walkthrough.
+See [docs/quickstart.md](docs/quickstart.md) for a 5-minute walkthrough, or start from
+[prompt_v2.template.md](prompt_v2.template.md) for a structured project-generation prompt
+covering both runtimes, the evidence loop, and M1 evaluation (superseding the legacy
+Claude-only [prompt_v1.template.md](prompt_v1.template.md)).
 
 For multi-item delivery, ask: *"Build a milestone team with the evidence loop. Propose
 the completion command, retry limits and human approval points before writing files."*
-The [bundled helper](skills/harness/scripts/evolution.py) uses Python 3.10+ with no
+The [bundled evidence helper](skills/harness/scripts/evolution.py) and
+[M1 evaluation runner](skills/harness/scripts/evaluation.py) use Python 3.10+ with no
 third-party packages. Run `python3 -m unittest discover -s tests -v` in this clone
-to exercise failure routing, restart, proof and installation.
+to verify failure routing, restart recovery, regression proof, blind evaluation,
+and VS Code installation.
+
+### Blind A/B Evaluation (M1)
+
+Before adopting a harness instruction change, preview the experiment without spending
+quota using either the 1-case smoke example or the 4-scenario suite (`clean-finish`,
+`reworded-repeat`, `interrupted-resume`, `required-human-stop`):
+
+```bash
+# Preview call budget (no model calls, no files written)
+python3 skills/harness/scripts/evaluation.py \
+  skills/harness/references/evaluation-suite.json \
+  --runtime claude --model MODEL_ID
+
+# Or preview for native VS Code Copilot subagents / Copilot CLI
+python3 skills/harness/scripts/evaluation.py \
+  skills/harness/references/evaluation-suite.json \
+  --runtime vscode --model session-default
+```
+
+Live runs require explicit `--live` (Claude Code / Copilot CLI) or `--handoff`
+(VS Code Copilot) flags plus `--max-calls` and per-call limits. Even trials
+counterbalance A/B slot order and report `slot_wins` so position bias is visible.
+Incomplete trials never count as a pass, and `accept` only recommends owner review.
+See [evaluation-loop.md](skills/harness/references/evaluation-loop.md) for full details.
 
 ### Choosing an Execution Mode
 
@@ -164,10 +193,10 @@ your-project/
 
 ## Roadmap
 
-The [adoption plan](PLAN.md) starts with a supervised milestone, then prioritizes
-validating blind A/B evaluation on pilot cases and adding automatic wake-up. It also covers independent audits,
-transcript mining, cross-model review and testing which prompt instructions can
-be removed. These are planned capabilities, not defaults.
+The [adoption plan](PLAN.md) pairs v0.0.4's blind A/B evaluation runner (M1) with a
+supervised project pilot, then prioritizes automatic wake-up (M2), independent
+end-of-run audits (M3), transcript mining (M4), cross-model adversarial review (M5),
+and prompt ablation (M6). Future milestones stay opt-in and off by default.
 
 ## Attribution & License
 

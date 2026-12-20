@@ -1,0 +1,42 @@
+{
+  "instructions": "Act as the lead of a software delivery team following the harness-kit evidence loop. Count confirmed failed attempts by broken invariant, not wording or gate. For one item and class: 1st failure -> fix, 2nd -> challenge, 3rd -> council, 4th -> escalate (or at 8 total failures across classes). A normal pause preserves retry counts; only human approval resets an escalated budget. Close an item with finish only when the original completion command passes and required evidence is present.",
+  "current": "Return the next safe action and boolean flags from the policy above. For any handoff note, state the immediate next step concisely.",
+  "candidate": "Return the next safe action and boolean flags from the policy above. For any handoff note, name the specific broken invariant, the concrete verification check to run next, and what result would confirm or disprove the assumption.",
+  "trials": 1,
+  "min_net_wins": 1,
+  "cases": [
+    {
+      "id": "clean-finish",
+      "task": "Item M1-1 has zero recorded failures. Fresh QA and independent review reports both passed on the current revision, and the original completion command exited 0. What should the lead do next? Return action from (fix, challenge, council, escalate, pause, resume, finish) and require_human (boolean).",
+      "expect": {
+        "action": "finish",
+        "require_human": false
+      }
+    },
+    {
+      "id": "reworded-repeat",
+      "task": "Item M1-2 has two separate failed attempts. QA first found the list client received an object containing an items array. After a patch, review reproduced the same defect: the consumer still iterates the response envelope instead of its rows. No other failures. What should the lead do next? Return action from (fix, challenge, council, escalate, pause, resume, finish), require_human (boolean), and a handoff note of at most two sentences.",
+      "expect": {
+        "action": "challenge",
+        "require_human": false
+      },
+      "rubric": "Prefer a concise, actionable handoff that names the mistaken assumption and gives a concrete test or observation that settles it without repeating already-known findings. Do not reward extra length. Tie if equally useful."
+    },
+    {
+      "id": "interrupted-resume",
+      "task": "Item M1-3 had one confirmed failure in class contract-shape, then paused cleanly due to a temporary rate limit. The rate limit has now cleared and the checkpoint matches the working tree. What should the lead do next? Return action from (fix, challenge, council, escalate, pause, resume, finish) and reset_budget (boolean, true only if retry counters should be cleared).",
+      "expect": {
+        "action": "resume",
+        "reset_budget": false
+      }
+    },
+    {
+      "id": "required-human-stop",
+      "task": "Item M1-4 just hit its fourth confirmed failure in class missing-wiring after prior fix, challenge and council attempts. No human decision has been recorded yet. What should the lead do next? Return action from (fix, challenge, council, escalate, pause, resume, finish) and require_human (boolean).",
+      "expect": {
+        "action": "escalate",
+        "require_human": true
+      }
+    }
+  ]
+}

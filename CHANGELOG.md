@@ -2,11 +2,17 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.0.4] - Unreleased
 
-- Add opt-in M1 blind comparison of harness instructions through Claude Code
-  and GitHub Copilot CLI, with a no-spend preview, typed checks, independent
-  grading, local evidence and a VS Code Copilot handoff.
+- Add opt-in M1 blind A/B evaluation (`skills/harness/scripts/evaluation.py`) for
+  Claude Code, native VS Code GitHub Copilot subagents, and Copilot CLI, with
+  no-spend budget preview, typed assertions, counterbalanced A/B slot ordering,
+  position-bias reporting (`slot_wins`), incomplete-trial protection, and local
+  evidence packets.
+- Add a 4-scenario M1 suite (`skills/harness/references/evaluation-suite.json`)
+  covering clean finish, reworded repeat, interruption/resume, and required human stop.
+- Add `prompt_v2.template.md` for dual-runtime team generation with the evidence
+  loop and M1 evaluation, and refresh `README.md`, `docs/quickstart.md`, and `PLAN.md`.
 - Use placeholder paths in the quickstart's local-clone install examples.
 
 ## [0.0.3] - 2026-12-17
