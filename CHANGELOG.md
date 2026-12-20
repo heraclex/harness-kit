@@ -4,11 +4,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-20
+
 - Run the bundled M1 suite twice per case (up to 18 calls), report judge-only
   slot counts, and narrow identity-leak detection. Repeated trials are inconclusive
   when the candidate needs judge wins to meet the threshold but wins in only one slot.
 - Preserve lessons per role and require identical, explicitly named check code
   when promoting an evolution enforcer; support prefixed diagnostics safely.
+  **Breaking:** `evolution.py promote` now requires `--enforcer <path>`.
 - Clarify model tiers, synthetic M1 results, held-out Pilot validation and M7
   concurrent trace-writer requirements.
 - Document the epic, sub-issue, commit and integration PR workflow for contributors.
