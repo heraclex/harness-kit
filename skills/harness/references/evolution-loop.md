@@ -95,13 +95,20 @@ builder's checks and the completion gate. Before retiring prose, run the **same
 trusted check** against a separate known-bad fixture and the fixed project:
 
 ```sh
-python3 scripts/evolution.py promote contract-shape --bad _workspace/bad-7 --expect "missing wrapper" -- python3 scripts/check_shape.py
+python3 scripts/evolution.py promote contract-shape --bad _workspace/bad-7 \
+  --enforcer scripts/check_shape.py --expect "missing wrapper" -- python3 scripts/check_shape.py
 ```
 
-Use identical check code in both locations, varying only the reproduced defect. Never
-run unreviewed historical scripts. The bad run must exit 1 with the expected complete
-output line; the fixed run must exit 0 without it. The helper records the enforcer
-and removes the rule from briefs. A later recurrence is `regressed`, not success.
+The declared `--enforcer` must be a relative file inside the project, must be
+invoked by the check command, and must have identical bytes in the project and
+bad fixture. Only the check implementation is compared; fixture data such as the
+known-bad input should differ as needed. Never run unreviewed historical scripts.
+By default, `--expect` requires an exact complete output line. Use the mutually
+exclusive `--expect-contains` when tools prefix diagnostics (for example with
+`file:line:`); either mode rejects traceback output. The bad run must exit 1–125
+with the expected diagnostic; the fixed run must exit 0 without it. The helper
+records the enforcer and removes the rule from briefs. A later recurrence is
+`regressed`, not success.
 
 If only judgment can help, use `lesson contract-shape --role builder --rule "..."` with
 one trigger and action (200 characters max). Never replace a broken check with prose.

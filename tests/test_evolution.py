@@ -1,4 +1,6 @@
 import json
+import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -121,7 +123,10 @@ class EvolutionTests(unittest.TestCase):
         bad = self.root / "replay"
         bad.mkdir()
         (bad / "check.py").write_bytes((self.root / "check.py").read_bytes())
-        promote = ("promote", "contract", "--bad", "replay", "--expect", "missing contract", "--", *CHECK)
+        promote = (
+            "promote", "contract", "--bad", "replay", "--enforcer", "check.py",
+            "--expect", "missing contract", "--", *CHECK,
+        )
         self.cli(*promote, error="expected failure")  # Missing fixture is not the bug.
         (bad / "result").write_text("ok", encoding="utf-8")
         self.cli(*promote, error="expected failure")  # A vacuous check is not proof.
@@ -156,3 +161,100 @@ class EvolutionTests(unittest.TestCase):
         before = self.log.read_bytes()
         self.cli("start", "B", "--", *CHECK, error="line")
         self.assertEqual(self.log.read_bytes(), before)
+
+    def test_promote_accepts_exit_code_two_with_prefixed_expected_text(self):
+        self.start("A")
+        self.finding("A", "first report")
+        self.finish("A")
+        code = (
+            "from pathlib import Path\n"
+            "import sys\n"
+            "if Path('result').read_text() != 'ok':\n"
+            "    print('check.py:3: missing contract')\n"
+            "    raise SystemExit(2)\n"
+        )
+        (self.root / "check.py").write_text(code, encoding="utf-8")
+        bad = self.root / "bad"
+        bad.mkdir()
+        (bad / "check.py").write_text(code, encoding="utf-8")
+        (bad / "result").write_text("broken", encoding="utf-8")
+        result = self.cli(
+            "promote", "contract", "--bad", "bad", "--enforcer", "check.py",
+            "--expect-contains", "missing contract", "--", *CHECK,
+        )
+        self.assertEqual(result["state"], "enforced")
+
+    def test_promote_rejects_traceback_source_quotes_for_both_expect_modes(self):
+        self.start("A")
+        self.finding("A", "first report")
+        self.finish("A")
+        code = (
+            "from pathlib import Path\n"
+            "if Path('result').read_text() != 'ok':\n"
+            "    raise RuntimeError('missing contract')\n"
+        )
+        (self.root / "check.py").write_text(code, encoding="utf-8")
+        bad = self.root / "bad"
+        bad.mkdir()
+        (bad / "check.py").write_text(code, encoding="utf-8")
+        (bad / "result").write_text("broken", encoding="utf-8")
+        for option, expected in (
+            ("--expect", "    raise RuntimeError('missing contract')"),
+            ("--expect-contains", "missing contract"),
+        ):
+            with self.subTest(option=option):
+                self.cli(
+                    "promote", "contract", "--bad", "bad", "--enforcer", "check.py",
+                    option, expected, "--", *CHECK, error="did not reproduce expected failure",
+                )
+
+    def test_promote_rejects_mismatched_enforcer_before_running_bad_fixture(self):
+        self.start("A")
+        self.finding("A", "first report")
+        self.finish("A")
+        bad = self.root / "bad"
+        bad.mkdir()
+        (bad / "result").write_text("broken", encoding="utf-8")
+        (bad / "check.py").write_text(
+            "from pathlib import Path\n"
+            "if Path('result').read_text() != 'ok': raise SystemExit('missing contract')\n"
+            "Path('marker').write_text('ran')\n",
+            encoding="utf-8",
+        )
+        self.cli(
+            "promote", "contract", "--bad", "bad", "--enforcer", "check.py",
+            "--expect", "missing contract", "--", *CHECK,
+            error="enforcer differs between project and bad fixture",
+        )
+        self.assertFalse((bad / "marker").exists())
+
+    def test_promote_rejects_command_not_found_and_signal_exit_codes(self):
+        self.start("A")
+        self.finding("A", "first report")
+        self.finish("A")
+        code = (
+            "from pathlib import Path\n"
+            "import os\n"
+            "import signal\n"
+            "import sys\n"
+            "if Path('result').read_text() != 'ok':\n"
+            "    print('missing contract')\n"
+            "    status = int(Path('exit-code').read_text())\n"
+            "    if status < 0: os.kill(os.getpid(), signal.SIGTERM)\n"
+            "    raise SystemExit(status)\n"
+        )
+        (self.root / "check.py").write_text(code, encoding="utf-8")
+        bad = self.root / "bad"
+        bad.mkdir()
+        (bad / "check.py").write_text(code, encoding="utf-8")
+        (bad / "result").write_text("broken", encoding="utf-8")
+        for status in (0, 126, 127, -signal.SIGTERM):
+            if status < 0 and os.name != "posix":
+                continue
+            with self.subTest(status=status):
+                (bad / "exit-code").write_text(str(status), encoding="utf-8")
+                self.cli(
+                    "promote", "contract", "--bad", "bad", "--enforcer", "check.py",
+                    "--expect", "missing contract", "--", *CHECK,
+                    error=f"did not reproduce expected failure: exit {status}",
+                )
