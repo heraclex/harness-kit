@@ -15,6 +15,9 @@ LOG = Path("_workspace/evolution.jsonl")
 ROUTES = ("fix", "challenge", "council", "escalate")
 MAX_FAILURES = 8
 BRIEF_LIMIT = 5
+OPS = ("start", "finish", "fail", "pause", "resume", "lesson", "promote", "plan", "approve")
+ITEM_ID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
+SLUG = r"[a-z][a-z0-9-]{0,63}"
 
 
 @dataclass
@@ -25,6 +28,7 @@ class Item:
     attempts: Counter[str] = field(default_factory=Counter)
     evidence: str = ""
     paused: str = ""
+    role: str = ""
 
     def fail(self, category: str, evidence: str) -> None:
         self.failures += 1
@@ -69,17 +73,166 @@ class Ledger:
         self.classes: dict[str, Pattern] = {}
         self.lessons: dict[tuple[str, str], dict] = {}
         self.gates: Counter[str] = Counter()
+        self.plan: dict | None = None
+        self.failures: list[tuple[str, str, str]] = []
+
+    def role_report(self) -> dict:
+        roles: dict[str, dict] = {}
+
+        def entry(role: str) -> dict:
+            return roles.setdefault(role, {"failures": 0, "classes": {}, "caught_by": {},
+                                           "owned": 0, "finished": 0, "first_pass": 0})
+
+        for item in self.items.values():
+            if item.role:
+                stats = entry(item.role)
+                stats["owned"] += 1
+                if item.action == "done":
+                    stats["finished"] += 1
+                    stats["first_pass"] += not item.failures
+        for role, category, gate in self.failures:
+            if role:
+                stats = entry(role)
+                stats["failures"] += 1
+                stats["classes"][category] = stats["classes"].get(category, 0) + 1
+                stats["caught_by"][gate] = stats["caught_by"].get(gate, 0) + 1
+        return roles
+
+    def brief_report(self) -> dict:
+        briefs: dict[str, dict] = {}
+        for category, role in reversed(self.lessons):
+            brief = briefs.setdefault(role, {"active": [], "dropped": []})
+            bucket = "active" if len(brief["active"]) < BRIEF_LIMIT else "dropped"
+            brief[bucket].append(category)
+        return briefs
 
     def status(self) -> dict:
         finished = [i for i in self.items.values() if i.action == "done"]
-        return {
+        report = {
             "items": {key: item.report() for key, item in self.items.items()},
             "finished": len(finished),
             "first_pass": sum(not item.failures for item in finished),
             "gates": dict(self.gates),
             "classes": {key: asdict(value) for key, value in self.classes.items()},
             "candidates": [key for key, p in self.classes.items() if p.state in ("repeated", "regressed")],
+            "roles": self.role_report(),
+            "unattributed": sum(not role for role, _, _ in self.failures),
+            "briefs": self.brief_report(),
         }
+        if self.plan is not None:
+            report["plan"] = {
+                "items": list(self.plan["items"]),
+                "gates": list(self.plan["gates"]),
+                "needs": {key: list(deps) for key, deps in self.plan["needs"].items()},
+                "base": self.plan["base"],
+                "approved": dict(self.plan["approved"]),
+            }
+        return report
+
+    def unmet(self, key: str) -> list[str]:
+        plan = self.plan
+
+        def met(dep: str) -> bool:
+            if dep in plan["gates"]:
+                return dep in plan["approved"]
+            return dep in self.items and self.items[dep].action == "done"
+
+        return [dep for dep in plan["needs"].get(key, []) if not met(dep)]
+
+    def next_report(self) -> dict:
+        """Summarize the frozen worklist; pure, so read-only viewers can reuse it."""
+        if self.plan is None:
+            raise ValueError("no plan: record the worklist with plan first")
+        runnable, in_progress, paused, escalated = [], [], [], []
+        blocked: dict[str, list[str]] = {}
+        verified = 0
+        for key in self.plan["items"]:
+            item = self.items.get(key)
+            if item is None:
+                unmet = self.unmet(key)
+                if unmet:
+                    blocked[key] = unmet
+                else:
+                    runnable.append(key)
+            elif item.action == "done":
+                verified += 1
+            elif item.paused:
+                paused.append(key)
+            elif item.action == "escalate":
+                escalated.append(key)
+            else:
+                in_progress.append({"item": key, "action": item.action})
+        pending = [gate for gate in self.plan["gates"] if gate not in self.plan["approved"]]
+        suggestion = in_progress[0]["item"] if in_progress else (runnable[0] if runnable else None)
+        return {
+            "planned": len(self.plan["items"]),
+            "verified": verified,
+            "runnable": runnable,
+            "in_progress": in_progress,
+            "blocked": blocked,
+            "pending_approvals": pending,
+            "paused": paused,
+            "escalated": escalated,
+            "milestone_complete": verified == len(self.plan["items"]) and not pending,
+            "next": suggestion,
+        }
+
+    def apply_plan(self, event: dict) -> dict:
+        items, gates = event.get("items"), event.get("gates", [])
+        needs, base = event.get("needs", {}), event.get("base")
+        amend, decision = event.get("amend", False), event.get("decision")
+        if not (is_names(items) and is_names(gates) and isinstance(needs, dict)
+                and all(isinstance(key, str) and is_names(deps) for key, deps in needs.items())
+                and isinstance(amend, bool) and (base is None or isinstance(base, str))):
+            raise ValueError("malformed plan event")
+        if self.plan is None and amend:
+            raise ValueError("no plan to amend: run plan without --amend first")
+        if self.plan is not None and not amend:
+            raise ValueError("plan is frozen: add to it with --amend --decision")
+        if amend and not (isinstance(decision, str) and decision.strip()):
+            raise ValueError("--amend requires --decision")
+        if not amend and decision is not None:
+            raise ValueError("--decision is only recorded with --amend")
+        if self.plan is None and not items:
+            raise ValueError("plan at least one item")
+        old = self.plan or {"items": [], "gates": [], "needs": {}, "base": base, "approved": {}}
+        seen = set(old["items"]) | set(old["gates"])
+        for name, pattern in [(n, ITEM_ID) for n in items] + [(g, SLUG) for g in gates]:
+            if not isinstance(name, str) or not re.fullmatch(pattern, name):
+                raise ValueError(f"invalid item or gate name: {name!r}")
+            if name in seen:
+                raise ValueError(f"duplicate name: {name}")
+            seen.add(name)
+        if self.plan is None:
+            missing = [key for key in self.items if key not in items]
+            if missing:
+                raise ValueError(f"include started items in the plan: {', '.join(missing)}")
+        all_items, all_gates = old["items"] + items, old["gates"] + gates
+        merged = {key: list(deps) for key, deps in old["needs"].items()}
+        added = 0
+        for target, deps in needs.items():
+            if target not in all_items:
+                raise ValueError(f"--needs target is not a planned item: {target}")
+            for dep in deps:
+                if dep not in all_items and dep not in all_gates:
+                    raise ValueError(f"unknown dependency for {target}: {dep}")
+                if dep in merged.setdefault(target, []):
+                    continue
+                met = (dep in old["approved"] if dep in all_gates
+                       else dep in self.items and self.items[dep].action == "done")
+                if target in self.items and not met:
+                    raise ValueError(f"started item {target} cannot depend on unmet {dep}")
+                merged[target].append(dep)
+                added += 1
+        if amend and not (items or gates or added):
+            raise ValueError("an amendment must add new items, gates or dependencies")
+        cycle = find_cycle(all_items, merged)
+        if cycle:
+            raise ValueError(f"dependency cycle: {' -> '.join(cycle)}")
+        approved = dict(old["approved"])
+        self.plan = {"items": all_items, "gates": all_gates, "needs": merged,
+                     "base": old["base"], "approved": approved}
+        return self.status()["plan"]
 
     def boundary(self, category: str) -> Pattern:
         if category not in self.classes:
@@ -99,7 +252,26 @@ class Ledger:
 
     def apply(self, event: dict) -> dict:
         """Reduce a recorded event; never execute commands read from the ledger."""
-        op = event["op"]
+        if not isinstance(event, dict):
+            raise ValueError("malformed event: expected an object")
+        op = event.get("op")
+        if op not in OPS:
+            raise ValueError(f"unknown operation: {op}")
+        validate(event)
+        if op == "plan":
+            return self.apply_plan(event)
+        if op == "approve":
+            gate = event["gate"]
+            if self.plan is None:
+                raise ValueError("no plan: declare gates with plan --gate first")
+            if gate not in self.plan["gates"]:
+                raise ValueError(f"gate not declared in the plan: {gate}")
+            if gate in self.plan["approved"]:
+                raise ValueError(f"gate already approved: {gate}")
+            if not (isinstance(event["decision"], str) and event["decision"].strip()):
+                raise ValueError("approve requires --decision")
+            self.plan["approved"][gate] = event["decision"]
+            return self.status()["plan"]
         if op in ("lesson", "promote"):
             category = event["category"]
             pattern = self.boundary(category)
@@ -124,7 +296,13 @@ class Ledger:
         if op == "start":
             if key in self.items:
                 raise ValueError("already started: inspect status instead")
-            self.items[key] = Item(event["check"])
+            if self.plan is not None:
+                if key not in self.plan["items"]:
+                    raise ValueError(f"not in the plan: {key}; amend the plan first")
+                unmet = self.unmet(key)
+                if unmet:
+                    raise ValueError(f"blocked by: {', '.join(unmet)}")
+            self.items[key] = Item(event["check"], role=event.get("role", ""))
             return self.items[key].report()
         if key not in self.items:
             raise ValueError("unknown item: start it first")
@@ -145,6 +323,7 @@ class Ledger:
             category = event["category"]
             item.fail(category, event["evidence"])
             self.gates[event["gate"]] += 1
+            self.failures.append((event.get("role") or item.role, category, event["gate"]))
             self.classes.setdefault(category, Pattern()).observe(key)
         elif op == "finish":
             self.check_finish(event)
@@ -162,15 +341,101 @@ class Ledger:
                 try:
                     if not line.endswith("\n"):
                         raise ValueError("incomplete write")
-                    self.apply(json.loads(line))
+                    event = json.loads(line)
+                    if event["op"] not in OPS:
+                        raise ValueError(
+                            f"unknown operation {event['op']!r}: written by a newer "
+                            "evolution.py; upgrade the helper")
+                    self.apply(event)
                 except (KeyError, TypeError, ValueError) as exc:
                     raise ValueError(f"{LOG} line {number}: {exc}") from exc
+
+
+def is_text(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def is_slug(value) -> bool:
+    return isinstance(value, str) and re.fullmatch(SLUG, value) is not None
+
+
+FIELDS = {
+    "start": {"item": is_text, "check": "check"},
+    "finish": {"item": is_text, "check": "check", "evidence": is_text,
+               "exit": lambda v: isinstance(v, int) and not isinstance(v, bool)},
+    "fail": {"item": is_text, "gate": is_slug, "category": is_slug, "evidence": is_text},
+    "pause": {"item": is_text, "reason": is_text},
+    "resume": {"item": is_text, "decision": is_text},
+    "lesson": {"category": is_slug, "role": is_slug, "rule": is_text},
+    "promote": {"category": is_slug, "check": "check"},
+    "approve": {"gate": is_slug, "decision": is_text},
+}
+
+
+def validate(event: dict) -> None:
+    """Check every field an operation reads before the reducer mutates any state."""
+    op = event["op"]
+    for name, valid in FIELDS.get(op, {}).items():
+        if name not in event:
+            raise ValueError(f"malformed {op} event: missing {name}")
+        value = event[name]
+        if valid == "check":
+            ok = is_names(value) and bool(value) and bool(value[0].strip())
+        else:
+            ok = valid(value)
+        if not ok:
+            raise ValueError(f"malformed {op} event: invalid {name}")
+    if op in ("start", "fail") and "role" in event and not is_slug(event["role"]):
+        raise ValueError(f"malformed {op} event: invalid role")
+
+
+def is_names(value) -> bool:
+    return isinstance(value, list) and all(isinstance(name, str) for name in value)
+
+
+def find_cycle(items: list[str], needs: dict[str, list[str]]) -> list[str]:
+    state: dict[str, int] = {}
+    path: list[str] = []
+
+    def visit(key: str) -> list[str]:
+        state[key] = 1
+        path.append(key)
+        for dep in needs.get(key, []):
+            if dep not in needs and dep not in items:
+                continue
+            if state.get(dep) == 1:
+                return path[path.index(dep):] + [dep]
+            if not state.get(dep):
+                found = visit(dep)
+                if found:
+                    return found
+        path.pop()
+        state[key] = 2
+        return []
+
+    for key in items:
+        if not state.get(key):
+            found = visit(key)
+            if found:
+                return found
+    return []
 
 
 def parse_args(argv: list[str]) -> dict:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="op", required=True)
     commands.add_parser("status")
+    commands.add_parser("next")
+    plan = commands.add_parser("plan")
+    plan.add_argument("items", nargs="*", metavar="ITEM")
+    plan.add_argument("--gate", dest="gates", action="append")
+    plan.add_argument("--needs", action="append", metavar="ITEM=DEP[,DEP]")
+    plan.add_argument("--base")
+    plan.add_argument("--amend", action="store_true")
+    plan.add_argument("--decision")
+    approve = commands.add_parser("approve")
+    approve.add_argument("gate")
+    approve.add_argument("--decision", required=True)
     commands.add_parser("brief").add_argument("role")
     for op in ("start", "finish", "fail", "pause", "resume"):
         cmd = commands.add_parser(op)
@@ -180,6 +445,8 @@ def parse_args(argv: list[str]) -> dict:
         if op == "fail":
             cmd.add_argument("--gate", required=True)
             cmd.add_argument("--class", dest="category", required=True)
+        if op in ("start", "fail"):
+            cmd.add_argument("--role")
         if op == "pause":
             cmd.add_argument("--reason", required=True)
         if op == "resume":
@@ -200,13 +467,30 @@ def parse_args(argv: list[str]) -> dict:
 
     split = argv.index("--") if "--" in argv else len(argv)
     event = vars(parser.parse_args(argv[:split]))
-    for name, text in event.items():
-        if text is None:
+    for name, value in event.items():
+        if value is None or isinstance(value, bool):
             continue
-        if not text.strip():
-            parser.error(f"{name} cannot be blank")
-        if name in ("category", "gate", "role") and not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", text):
-            parser.error(f"use a stable lowercase slug for {name}")
+        for text in value if isinstance(value, list) else [value]:
+            if not text.strip():
+                parser.error(f"{name} cannot be blank")
+            if name in ("category", "gate", "gates", "role") and not re.fullmatch(SLUG, text):
+                parser.error(f"use a stable lowercase slug for {name}")
+            if name == "items" and not re.fullmatch(ITEM_ID, text):
+                parser.error(f"invalid item id: {text}")
+    if event["op"] in ("start", "fail") and event["role"] is None:
+        del event["role"]
+    if event["op"] == "plan":
+        event["gates"] = event["gates"] or []
+        needs: dict[str, list[str]] = {}
+        for spec in event["needs"] or []:
+            target, sep, deps = spec.partition("=")
+            names = [dep.strip() for dep in deps.split(",")]
+            if not sep or not re.fullmatch(ITEM_ID, target.strip()) or not all(
+                    re.fullmatch(ITEM_ID, dep) for dep in names):
+                parser.error(f"use --needs ITEM=DEP[,DEP]: {spec}")
+            bucket = needs.setdefault(target.strip(), [])
+            bucket.extend(dep for dep in names if dep not in bucket)
+        event["needs"] = needs
     if event["op"] in ("start", "finish", "promote"):
         check = argv[split + 1:]
         if not check or not check[0].strip():
@@ -269,10 +553,25 @@ def prove_enforcer(event: dict) -> None:
         raise ValueError(f"fixed check did not pass: exit {green.returncode}\n{green.stdout}")
 
 
+def git_head() -> str | None:
+    try:
+        head = subprocess.run(["git", "rev-parse", "HEAD"], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if head.returncode:
+        return None
+    return head.stdout.strip() or None
+
+
 def execute(ledger: Ledger, event: dict) -> dict | list:
     op = event["op"]
     if op == "status":
         return ledger.status()
+    if op == "next":
+        return ledger.next_report()
+    if op == "plan" and event["base"] is None:
+        event["base"] = git_head()
     if op == "brief":
         rules = [entry for entry in reversed(ledger.lessons.values()) if entry["role"] == event["role"]]
         return rules[:BRIEF_LIMIT]
@@ -281,6 +580,10 @@ def execute(ledger: Ledger, event: dict) -> dict | list:
     if op == "promote":
         ledger.boundary(event["category"])
         prove_enforcer(event)
+    elif op == "fail" and "role" not in event:
+        owner = ledger.items.get(event["item"])
+        if owner and owner.role:
+            event["role"] = owner.role
     elif op == "finish":
         ledger.check_finish(event)
         green = run_check(event["check"], Path.cwd())

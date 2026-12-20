@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import signal
@@ -9,6 +10,9 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/harness/scripts/evolution.py"
 CHECK = (sys.executable, "check.py")
+_spec = importlib.util.spec_from_file_location("evolution", SCRIPT)
+evolution = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(evolution)
 
 
 class EvolutionTests(unittest.TestCase):
@@ -258,3 +262,258 @@ class EvolutionTests(unittest.TestCase):
                     "--expect", "missing contract", "--", *CHECK,
                     error=f"did not reproduce expected failure: exit {status}",
                 )
+
+    def test_milestone_completes_only_when_items_verified_and_gates_approved(self):
+        self.cli("plan", "A", "B", "--gate", "design", "--needs", "B=A,design", "--base", "abc123")
+        report = self.cli("next")
+        self.assertEqual((report["planned"], report["runnable"], report["next"]), (2, ["A"], "A"))
+        self.assertEqual(report["blocked"], {"B": ["A", "design"]})
+        self.assertEqual(report["pending_approvals"], ["design"])
+        self.start("A")
+        self.cli("start", "B", "--", *CHECK, error="blocked by: A, design")
+        self.assertEqual(self.cli("next")["in_progress"], [{"item": "A", "action": "build"}])
+        self.finish("A")
+        self.cli("start", "B", "--", *CHECK, error="blocked by: design")
+        self.cli("approve", "design", "--decision", "owner signed off the design")
+        self.cli("approve", "design", "--decision", "again", error="already approved")
+        report = self.cli("next")
+        self.assertEqual((report["runnable"], report["blocked"]), (["B"], {}))
+        self.assertFalse(report["milestone_complete"])
+        self.start("B")
+        self.finish("B")
+        report = self.cli("next")
+        self.assertEqual((report["verified"], report["next"]), (2, None))
+        self.assertTrue(report["milestone_complete"])
+        plan = self.cli("status")["plan"]
+        self.assertEqual(plan["base"], "abc123")
+        self.assertEqual(plan["approved"], {"design": "owner signed off the design"})
+
+    def test_unapproved_gate_keeps_milestone_open(self):
+        self.cli("plan", "A", "--gate", "release")
+        self.start("A")
+        self.finish("A")
+        report = self.cli("next")
+        self.assertEqual(report["pending_approvals"], ["release"])
+        self.assertFalse(report["milestone_complete"])
+        self.cli("approve", "release", "--decision", "ship it")
+        self.assertTrue(self.cli("next")["milestone_complete"])
+
+    def test_approve_and_start_respect_the_frozen_plan(self):
+        self.cli("approve", "design", "--decision", "ok", error="no plan")
+        self.cli("plan", "A", "--gate", "design")
+        before = self.log.read_bytes()
+        self.cli("approve", "review", "--decision", "ok", error="not declared")
+        self.cli("start", "Z", "--", *CHECK, error="not in the plan")
+        self.cli("plan", "B", error="frozen")
+        self.cli("plan", "B", "--decision", "x", error="frozen")
+        self.cli("plan", "B", "--amend", error="--decision")
+        self.cli("plan", "A", "--amend", "--decision", "x", error="duplicate name: A")
+        self.cli("plan", "design", "--amend", "--decision", "x", error="duplicate name: design")
+        self.assertEqual(self.log.read_bytes(), before)
+
+    def test_amendments_only_add_and_cycles_are_refused(self):
+        self.cli("plan", "A", "B", "--needs", "A=B", "--needs", "B=A", error="dependency cycle")
+        self.cli("plan", "A", "--needs", "A=ghost", error="unknown dependency")
+        self.cli("plan", "A", "--needs", "C=A", error="not a planned item")
+        self.cli("plan", "A", "B", "--needs", "B=A")
+        self.start("A")
+        amend = ("--amend", "--decision", "scope grew")
+        self.cli("plan", "C", "--needs", "A=C", *amend, error="started item")
+        self.cli("plan", "C", "--needs", "B=C", "--needs", "C=B", *amend, error="dependency cycle")
+        self.cli("plan", "C", "--gate", "qa-signoff", "--needs", "C=B,qa-signoff", *amend)
+        plan = self.cli("status")["plan"]
+        self.assertEqual(plan["items"], ["A", "B", "C"])
+        self.assertEqual(plan["needs"], {"B": ["A"], "C": ["B", "qa-signoff"]})
+        self.assertEqual(self.cli("next")["blocked"], {"B": ["A"], "C": ["B", "qa-signoff"]})
+
+    def test_legacy_ledger_without_plan_is_unchanged_and_can_adopt_one(self):
+        self.cli("next", error="no plan")
+        self.start("A")
+        self.start("free-form item")
+        self.finish("A")
+        status = self.cli("status")
+        self.assertNotIn("plan", status)
+        self.assertEqual((status["finished"], status["first_pass"]), (1, 1))
+        self.cli("plan", "B", error="include started items")
+        self.cli("plan", "A", "B", "--gate", "Bad", error="slug")
+        self.cli("plan", "A", "free-form", "B", error="include started items")
+
+    def test_unknown_operation_in_ledger_asks_for_an_upgrade(self):
+        self.log.parent.mkdir()
+        self.log.write_text('{"op": "teleport", "item": "A"}\n', encoding="utf-8")
+        self.cli("status", error="written by a newer evolution.py; upgrade")
+
+    def test_roles_separate_producer_from_detecting_gate(self):
+        self.cli("start", "A", "--role", "backend", "--", *CHECK)
+        self.cli("start", "B", "--role", "frontend", "--", *CHECK)
+        self.cli("start", "A2", "--role", "Backend", "--", *CHECK, error="slug")
+        self.finding("A", "default owner", gate="qa")
+        self.cli("fail", "A", "--gate", "review", "--class", "schema", "--role", "frontend",
+                 "--evidence", "frontend sent the wrong shape")
+        self.finish("A")
+        self.finish("B")
+        status = self.cli("status")
+        self.assertEqual(status["roles"]["backend"], {
+            "failures": 1, "classes": {"contract": 1}, "caught_by": {"qa": 1},
+            "owned": 1, "finished": 1, "first_pass": 0,
+        })
+        self.assertEqual(status["roles"]["frontend"], {
+            "failures": 1, "classes": {"schema": 1}, "caught_by": {"review": 1},
+            "owned": 1, "finished": 1, "first_pass": 1,
+        })
+        self.assertEqual(status["unattributed"], 0)
+        events = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertEqual([e.get("role") for e in events if e["op"] == "fail"], ["backend", "frontend"])
+
+    def test_legacy_failures_without_roles_are_unattributed(self):
+        self.start("A")
+        self.finding("A", "no owner recorded")
+        events = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertTrue(all("role" not in e for e in events))
+        status = self.cli("status")
+        self.assertEqual((status["roles"], status["unattributed"]), ({}, 1))
+
+    def test_lessons_beyond_the_brief_limit_are_reported_as_dropped(self):
+        self.start("A")
+        for i in range(6):
+            self.finding("A", f"case {i}", f"check-{i}")
+        self.finish("A")
+        for i in range(6):
+            self.cli("lesson", f"check-{i}", "--role", "qa", "--rule", f"Probe {i}")
+        self.assertEqual(len(self.cli("brief", "qa")), 5)
+        briefs = self.cli("status")["briefs"]
+        self.assertEqual(briefs["qa"], {
+            "active": [f"check-{i}" for i in reversed(range(1, 6))], "dropped": ["check-0"],
+        })
+
+    def write_ledger(self, *events):
+        self.log.parent.mkdir(exist_ok=True)
+        with self.log.open("a", encoding="utf-8") as stream:
+            for event in events:
+                stream.write(json.dumps(event) + "\n")
+
+    def test_legacy_ledger_written_without_plan_can_adopt_one(self):
+        check = list(CHECK)
+        self.write_ledger(
+            {"op": "start", "item": "A", "check": check},
+            {"op": "finish", "item": "A", "evidence": "v0.0.5", "check": check, "exit": 0},
+            {"op": "start", "item": "B", "check": check},
+        )
+        self.cli("plan", "A", "B", "C", "--needs", "B=A", "--needs", "C=B")
+        report = self.cli("next")
+        self.assertEqual((report["planned"], report["verified"]), (3, 1))
+        self.assertEqual(report["in_progress"], [{"item": "B", "action": "build"}])
+        self.assertEqual((report["blocked"], report["next"]), ({"C": ["B"]}, "B"))
+        status = self.cli("status")
+        self.assertEqual(status["plan"]["items"], ["A", "B", "C"])
+        self.assertEqual(status["finished"], 1)
+
+    def test_started_items_cannot_gain_unmet_dependencies(self):
+        self.start("B")
+        self.cli("plan", "A", "B", "--gate", "design", "--needs", "B=A,design",
+                 error="started item B cannot depend on unmet A")
+        self.cli("plan", "A", "B", "--gate", "design")
+        self.cli("plan", "--needs", "B=design", "--amend", "--decision", "x",
+                 error="started item B cannot depend on unmet design")
+        self.start("A")
+        self.finish("A")
+        self.cli("approve", "design", "--decision", "approved")
+        self.cli("plan", "--needs", "B=A,design", "--amend", "--decision", "record met order")
+        self.assertEqual(self.cli("status")["plan"]["needs"], {"B": ["A", "design"]})
+
+    def test_malformed_replayed_plan_and_approve_events_are_rejected(self):
+        plan = {"op": "plan", "items": ["A"], "gates": ["release"], "needs": {},
+                "base": None, "amend": False, "decision": None}
+        bad_events = [
+            {"op": "approve", "gate": "release", "decision": None},
+            {"op": "approve", "gate": "release", "decision": "  "},
+            {**plan, "op": "plan", "items": ["B"], "amend": True, "decision": 7},
+            {**plan, "items": "B", "amend": True, "decision": "x"},
+            {**plan, "items": [], "needs": {"A": "release"}, "amend": True, "decision": "x"},
+        ]
+        for bad in bad_events:
+            with self.subTest(bad=bad):
+                self.log.unlink(missing_ok=True)
+                self.write_ledger(plan, bad)
+                self.cli("next", error="line 2")
+        self.log.unlink()
+        self.write_ledger({**plan, "gates": [["release"]]})
+        self.cli("status", error="malformed plan event")
+
+    def test_amendment_must_add_something_and_keeps_approvals_and_base(self):
+        self.cli("plan", "A", "B", "--gate", "design", "--needs", "B=A", "--base", "abc123")
+        self.cli("approve", "design", "--decision", "signed off")
+        before = self.log.read_bytes()
+        self.cli("plan", "--needs", "B=A", "--amend", "--decision", "restate", error="must add new")
+        self.cli("plan", "--amend", "--decision", "nothing", error="must add new")
+        self.assertEqual(self.log.read_bytes(), before)
+        self.cli("plan", "C", "--amend", "--decision", "more scope", "--base", "def456")
+        plan = self.cli("status")["plan"]
+        self.assertEqual(plan["base"], "abc123")
+        self.assertEqual(plan["approved"], {"design": "signed off"})
+        self.assertEqual(plan["items"], ["A", "B", "C"])
+
+    def test_default_base_is_null_outside_git(self):
+        self.cli("plan", "A")
+        self.assertIsNone(self.cli("status")["plan"]["base"])
+        self.assertIsNone(json.loads(self.log.read_text())["base"])
+
+    def test_replayed_finish_without_evidence_leaves_item_unfinished(self):
+        check = list(CHECK)
+        self.write_ledger(
+            {"op": "plan", "items": ["A"], "gates": [], "needs": {}, "base": None,
+             "amend": False, "decision": None},
+            {"op": "start", "item": "A", "check": check},
+            {"op": "finish", "item": "A", "check": check, "exit": 0},
+        )
+        self.cli("next", error="line 3: malformed finish event: missing evidence")
+        ledger = evolution.Ledger()
+        for event in [json.loads(line) for line in self.log.read_text().splitlines()][:2]:
+            ledger.apply(event)
+        with self.assertRaises(ValueError):
+            ledger.apply({"op": "finish", "item": "A", "check": check, "exit": 0})
+        self.assertEqual(ledger.status()["items"]["A"]["action"], "build")
+        self.assertFalse(ledger.next_report()["milestone_complete"])
+
+    def test_start_with_list_role_is_rejected_at_apply(self):
+        ledger = evolution.Ledger()
+        with self.assertRaisesRegex(ValueError, "invalid role"):
+            ledger.apply({"op": "start", "item": "A", "check": ["true"], "role": ["qa"]})
+        self.assertEqual(ledger.items, {})
+
+    def test_rejected_events_leave_status_unchanged(self):
+        check = ["python3", "check.py"]
+        ledger = evolution.Ledger()
+        for event in (
+            {"op": "plan", "items": ["A", "B"], "gates": ["design"], "needs": {},
+             "base": None, "amend": False, "decision": None},
+            {"op": "start", "item": "A", "check": check, "role": "builder"},
+            {"op": "fail", "item": "A", "gate": "qa", "category": "contract", "evidence": "x"},
+        ):
+            ledger.apply(event)
+        bad_events = [
+            {"op": "finish", "item": "A", "check": check, "exit": 0},
+            {"op": "finish", "item": "A", "check": check, "evidence": "ok", "exit": "0"},
+            {"op": "finish", "item": "A", "check": check, "evidence": "ok", "exit": True},
+            {"op": "fail", "item": "A", "gate": "qa", "category": ["contract"], "evidence": "x"},
+            {"op": "fail", "item": "A", "gate": "QA", "category": "contract", "evidence": "x"},
+            {"op": "fail", "item": "A", "gate": "qa", "category": "contract", "evidence": " "},
+            {"op": "fail", "item": "A", "gate": "qa", "category": "c", "evidence": "x", "role": 3},
+            {"op": "pause", "item": "A", "reason": None},
+            {"op": "resume", "item": "A", "decision": ""},
+            {"op": "start", "item": "B", "check": []},
+            {"op": "start", "item": "B", "check": "python3 check.py"},
+            {"op": "start", "item": "B", "check": [1, 2]},
+            {"op": "start", "item": ["B"], "check": check},
+            {"op": "lesson", "category": "contract", "role": "qa", "rule": 5},
+            {"op": "approve", "gate": "design", "decision": None},
+            {"op": "plan", "items": ["C"], "amend": True, "decision": "x", "needs": {"C": "A"}},
+            {"op": "plan", "amend": True, "decision": "x"},
+            ["op", "start"],
+        ]
+        for bad in bad_events:
+            with self.subTest(bad=bad):
+                before = json.dumps(ledger.status(), sort_keys=True)
+                with self.assertRaises(ValueError):
+                    ledger.apply(bad)
+                self.assertEqual(json.dumps(ledger.status(), sort_keys=True), before)

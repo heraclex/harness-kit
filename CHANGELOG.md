@@ -4,6 +4,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add `evolution.py plan`, `approve` and `next` (#43): a frozen worklist with
+  dependencies, human approval gates and add-only amendments; completion requires
+  every planned item verified and every gate approved. `start --role` and
+  `fail --role` (#44) attribute defects to the producer, with a per-role scorecard
+  and dropped brief rules in `status`.
+- Add the append-only decision trail `decisions.py` (#45): `add`, `session` and
+  `list`, with supersede-only corrections and formula sanitization.
+- Add the read-only workspace and ledger viewer `visualizer.py` (#20), bound to
+  `127.0.0.1`, with no VS Code requirement.
+
 ## [0.0.5] - 2026-12-20
 
 - Run the bundled M1 suite twice per case (up to 18 calls), report judge-only

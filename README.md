@@ -124,6 +124,22 @@ third-party packages. Run `python3 -m unittest discover -s tests -v` in this clo
 to verify failure routing, restart recovery, regression proof, blind evaluation,
 and VS Code installation.
 
+#### Plan, decisions and viewer (v0.0.6)
+
+Run from the project root (copy the scripts into `scripts/` like `evolution.py`):
+
+```bash
+python3 scripts/evolution.py plan M1-1 M1-2 --gate release-ok --needs M1-2=M1-1
+python3 scripts/evolution.py next        # runnable, blocked, pending approvals, milestone_complete
+python3 scripts/evolution.py approve release-ok --decision "owner signed off"
+python3 scripts/decisions.py add --phase build --item M1-1 --decision "retry" --why "flaky gate"
+python3 scripts/decisions.py list
+python3 scripts/visualizer.py --port 8765   # read-only, 127.0.0.1 only, no VS Code needed
+```
+
+See the [evidence loop](skills/harness/references/evolution-loop.md) for `--role`,
+amendments and the per-role scorecard.
+
 ### Blind A/B Evaluation (M1)
 
 Before adopting a harness instruction change, preview the experiment without spending
