@@ -138,6 +138,7 @@ Assign models per agent based on complexity, duration, autonomy, and speed—usi
 - Verify integration contracts end-to-end (e.g., API payload vs. consumer types/hooks), not just file existence.
 - Run QA incrementally as modules finish rather than deferring everything to the end.
 - Follow `references/qa-agent-guide.md`.
+- For projects with a runnable app, generate a `verify-<app>` skill from `references/verify-app-template.md`.
 
 ### Phase 4: Generate Skills
 

@@ -10,6 +10,7 @@ must start the next session. Never install hooks, grant permissions or relax a s
   and a reproducible completion command for each item. Use a checked-in gate script
   that propagates nonzero exits and covers the project's actual acceptance criteria.
   Missing checks, skipped work and empty test selection must not count as a pass.
+  For runnable apps, a `verify-<app>` skill (`verify-app-template.md`) can be this command.
 - Use the project's existing ledger if it already implements this contract. Otherwise,
   with approval, copy `scripts/evolution.py` from the installed **harness skill** into
   project `scripts/evolution.py` without overwriting local work. Use one copy for both
