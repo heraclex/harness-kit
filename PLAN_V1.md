@@ -156,7 +156,7 @@ Earn trust on one real supervised milestone before enabling any wake-up.
     - Native VS Code Copilot smoke test (3 calls): `reject` (current won 1–0).
   - These live checks used synthetic cases and the original one-trial suite with a
     single rubric-judged case. They validate runner behavior, not Pilot performance.
-- [ ] **M1b — Held-out Pilot fixture validation** (#15; Copilot CLI live run #14):
+- [x] **M1b — Held-out fixture validation** (#15; Copilot CLI live run #14; shipped in v0.0.7, #51):
   - Re-run with `trials >= 2` on sanitized held-out Pilot fixtures, plus a weakened
     and an unchanged control on the same fixtures.
   - Distinguish **hard invariants** (`must_pass`: any failure rejects) from **scored
@@ -165,6 +165,20 @@ Earn trust on one real supervised milestone before enabling any wake-up.
   - **Accept when:** the weakened harness loses on real Pilot defects, the unchanged
     control shows no systematic `judge_slot_wins` advantage, and no incomplete trial
     passes.
+  - *Fixtures:* the supervised Pilot was skipped by owner decision. Eight private
+    held-out cases were sanitized from the v0.0.6 dogfood run instead (seven from
+    recorded incidents, one builder-added variant), with `must_pass` hard invariants,
+    `trials: 2` and one rule inverted in the weakened control.
+  - *Claude Code (`claude-sonnet-5-5`):* weakened control `reject` (must_pass failed
+    on both concurrent-failure cases in both trials; 36 calls, `$0.129`); unchanged
+    control `inconclusive` (1–1, 14 ties, no hard failures; 36 calls, `$0.089`).
+    Judge slot votes were too few to show bias either way (A:2 and tie:2 unchanged;
+    B:2 and A:1 weakened).
+  - *Copilot CLI (`claude-sonnet-5`, enterprise sign-in):* weakened control `reject`
+    (36 calls, 1 premium request each, USD unknown). The rejection rests only on the
+    builder-added variant case; the real concurrent-hang incident tied.
+  - These are dogfood incidents, not a supervised project Pilot. Re-validate on a
+    real project Pilot when one runs.
 - [ ] **M1c — Worktree evaluations for tool-using tasks** (prerequisite for M6):
   - Run each arm in an isolated git worktree on real tool-using tasks with organic
     prompts (no evaluation terms in visible paths or prompts) and negative-control

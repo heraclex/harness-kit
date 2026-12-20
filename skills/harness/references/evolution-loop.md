@@ -163,7 +163,9 @@ exclusive `--expect-contains` when tools prefix diagnostics (for example with
 `file:line:`); either mode rejects traceback output. The bad run must exit 1–125
 with the expected diagnostic; the fixed run must exit 0 without it. The helper
 records the enforcer and removes the rule from briefs. A later recurrence is
-`regressed`, not success.
+`regressed`, not success. Test runners such as unittest and pytest print tracebacks
+for failing assertions, so they cannot be promoted directly yet; wrap the check in a
+script that prints the diagnostic without a traceback.
 
 If only judgment can help, use `lesson contract-shape --role builder --rule "..."` with
 one trigger and action (200 characters max). Never replace a broken check with prose.

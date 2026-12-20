@@ -4,6 +4,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add optional `must_pass` to M1 cases (#52): hard invariants reject the candidate,
+  other `expect` fields are scored and decide a pair before any judge; unchanged
+  controls stay `inconclusive` but report `hard_failures`.
+- Add the `verify-<app>` template (#54), [verify-app-template.md](skills/harness/references/verify-app-template.md).
+- Validate M1b on eight held-out fixtures from the v0.0.6 dogfood run (#15, #14): the
+  weakened control is rejected on Claude Code and Copilot CLI, and the unchanged
+  control is inconclusive. The supervised Pilot was skipped; see `PLAN_V1.md`.
+
 ## [0.0.6] - 2026-12-20
 
 - Add `evolution.py plan`, `approve` and `next` (#43): a frozen worklist with
