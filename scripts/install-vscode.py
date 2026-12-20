@@ -11,7 +11,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 STATE_FILE = ".harness-kit-vscode-state.json"
-VERSION = "0.0.5"
+VERSION = "0.0.6"
 
 
 def resolve_base_dir(target: str, root: str = "", cwd: Path | None = None, home: Path | None = None) -> Path:

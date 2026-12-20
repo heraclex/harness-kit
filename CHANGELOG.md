@@ -4,6 +4,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.0.6] - 2026-12-20
+
 - Add `evolution.py plan`, `approve` and `next` (#43): a frozen worklist with
   dependencies, human approval gates and add-only amendments; completion requires
   every planned item verified and every gate approved. `start --role` and
