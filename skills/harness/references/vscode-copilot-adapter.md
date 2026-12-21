@@ -162,24 +162,10 @@ uses a separately signed-in GitHub Copilot CLI; never switch providers silently.
 
 ## 6. Lifecycle Hooks (`.github/hooks/hooks.json`)
 
-When the user requests deterministic guardrails (e.g., blocking destructive shell commands, formatting on edit, checking secrets before commits), generate `.github/hooks/hooks.json`:
-
-```json
-{
-  "version": 1,
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "shell",
-        "command": "node .github/hooks/scripts/guard-shell.mjs",
-        "timeoutSec": 10
-      }
-    ]
-  }
-}
-```
-
-Keep hook scripts small, cross-platform (Node.js), and non-blocking unless a hard safety boundary is violated.
+For requested guardrails follow the [proposal-only review](guardrails.md).
+Use `guardrails.py preview copilot` for the Copilot session target. Present the
+version 1 `preToolUse` diff and limitations; do not write settings or install hooks.
+For Milestone Delivery use the [worker contract](worker-contract.md) at each handoff.
 
 ## 7. Pointer & Change History (`.github/copilot-instructions.md`)
 

@@ -50,6 +50,7 @@ Whenever this skill triggers, inspect the current workspace first:
 5. Inspect the codebase to identify the tech stack, data models, key modules, and existing verification commands.
 6. Match your explanation depth to the user—avoid unexplained jargon when presenting proposals to non-technical stakeholders.
 7. For long-running or repeated delivery, propose the opt-in `references/evolution-loop.md` contract. Agree on the done command, budget, permissions and human stops; ordinary one-shot teams need no ledger.
+8. For a **Milestone Delivery** request, use the [preset and worker contract](references/worker-contract.md). Propose any requested runtime guardrails as a diff only; never install hooks or edit project settings.
 
 ### Phase 2: Execution Mode & Team Architecture Design
 

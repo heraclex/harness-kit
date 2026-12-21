@@ -4,6 +4,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the opt-in Milestone Delivery preset and worker contract (#66), plus
+  proposal-only guardrails for Claude Code and the VS Code Copilot target (#67).
+  Settings are never installed by the helper.
+
 ## [0.0.7] - 2026-12-20
 
 - Add optional `must_pass` to M1 cases (#52): hard invariants reject the candidate,

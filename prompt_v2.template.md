@@ -10,7 +10,8 @@ PROCESS
   then present the proposed execution mode, team structure, agent frontmatter
   (`name`, `description`, `tools`, `model`, and `handoffs` for VS Code), skills,
   and evidence-loop wiring. Wait for my approval before writing files.
-- Keep the team small (4 agents max): planner, implementer, qa, reviewer.
+- Use the Milestone Delivery preset and include the worker contract at each kickoff.
+  Keep the team small (4 agents max): planner, implementer, qa, reviewer.
   Choose the execution mode from control-flow shape (sub-agent pipeline by
   default; use Workflow or persistent agents only when justified).
 - Put the orchestrator in `.claude/skills/milestone/SKILL.md` (Claude Code)
@@ -65,8 +66,8 @@ RULES THAT MUST SURVIVE
   in a committed `scripts/verify.py` that exits nonzero on any failed/skipped check>.
 - Safety & secrets: <e.g., never read/commit `.env` or secrets, never disable TLS,
   no real external API/LLM calls in tests or QA — use mocks/fake providers>.
-- Configure deny guardrails (`.claude/settings.json` and/or `.github/hooks/hooks.json`)
-  only for explicitly approved boundaries.
+- Propose deny guardrails (`.claude/settings.json` and/or `.github/hooks/hooks.json`)
+  as a diff for my review. Never install hooks or edit settings; I apply approved changes.
 
 AGENT RESPONSIBILITIES & ADVERSARIAL CHECKLIST
 - Planner: reads PLAN.md, breaks milestone into commit-sized tasks, maintains
