@@ -290,7 +290,10 @@ Earn trust on one real supervised milestone before enabling any wake-up.
     multi-session handoffs and spreadsheet-formula sanitization.
   - **Accept when:** the trail survives a restart, rows are never rewritten, and
     corrections are appended as superseding rows.
-- [ ] **M3b — Transcript-checked audit and closing brief:**
+- [ ] **M3b — Transcript-checked audit and closing brief** (#61):
+  - [Local export and reviewer handoff](skills/harness/references/run-audit.md).
+    Test with a complete local fixture and seeded gaps; do not count fixtures as
+    a supervised project Pilot.
   - Give a fresh, read-only reviewer (a different model family when approved) the
     frozen worklist, `evolution.jsonl`, the decision trail, approvals, gate reports
     and the run's transcripts, scoped to the active project only.

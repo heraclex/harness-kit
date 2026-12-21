@@ -140,6 +140,11 @@ python3 scripts/visualizer.py --port 8765   # read-only, 127.0.0.1 only, no VS C
 See the [evidence loop](skills/harness/references/evolution-loop.md) for `--role`,
 amendments and the per-role scorecard.
 
+For a [transcript-checked closing brief](skills/harness/references/run-audit.md),
+opt in at kickoff. The read-only audit compares a pinned plan, gate results and
+decisions with an explicit project-local export. A fresh reviewer must check the
+original records. Missing evidence or stale review blocks a clean result.
+
 For app-level verification, start from the
 [verify-app template](skills/harness/references/verify-app-template.md).
 
@@ -214,12 +219,11 @@ your-project/
 
 ## Roadmap
 
-The [adoption plan](PLAN_V1.md) builds on the shipped blind A/B evaluation runner (M1).
-Next come a frozen worklist with explicit approvals (M2a), a read-only workspace
-viewer (M7a) and a decision trail (M3a), then a supervised project pilot. Automatic
-wake-up (M2), independent end-of-run audits (M3), evolution mining (M4) and a
-multi-epic program runner (M2d) follow. Cross-model review (M5) and prompt ablation
-(M6) are decided from pilot data. Future milestones stay opt-in and off by default.
+The [adoption plan](PLAN_V1.md) builds on the blind evaluation runner, frozen
+worklist, decision trail and read-only viewer. A supervised project Pilot still
+precedes unattended execution. Automatic wake-up, evolution mining and multi-epic
+delivery remain future work; cross-model review and prompt ablation depend on
+Pilot data. Future milestones stay opt-in and off by default.
 
 ## Attribution & License
 

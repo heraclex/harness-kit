@@ -3,6 +3,8 @@
 This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+- Add the opt-in transcript-checked audit (#68) and fresh reviewer handoff (#63).
+  A pinned plan, local evidence and current review are required for a clean brief.
 
 ## [0.0.7] - 2026-12-20
 

@@ -12,6 +12,9 @@ recover the ledger before Step 0, dispatch scoped briefs, record proven failures
 retrying, and gate completion before reporting success. Keep the ledger across new inputs;
 archive only run-specific artifacts and preserve evidence paths. Never skip a required gate
 when a template allows partial results. End each milestone with a review of repeat classes.
+If [transcript audit](run-audit.md) was selected at kickoff, freeze the independent
+plan then; add a fresh read-only reviewer handoff and closing brief before success.
+Do not treat a blocked audit as a retry or permission to continue.
 
 ---
 
