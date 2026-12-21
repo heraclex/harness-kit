@@ -44,6 +44,17 @@ class StateTests(unittest.TestCase):
         self.assertIn(("approval", "owner-review"), [(a["kind"], a["item"]) for a in state["attention"]])
         self.assertFalse(state["next"]["milestone_complete"])
 
+    def test_dropped_items_remain_visible_and_are_excluded_from_active_work(self):
+        plan = dict(PLAN, items=["a", "b", "c"], gates=[], needs={"b": ["a"]})
+        write_ledger(self.root, [plan,
+                                 {"op": "drop", "item": "b", "decision": "owner descoped B"},
+                                 {"op": "drop", "item": "a", "decision": "owner descoped A"}])
+        state = visualizer.build_state(self.root)
+        self.assertEqual(state["next"]["planned"], 1)
+        self.assertEqual(state["next"]["dropped"],
+                         {"b": "owner descoped B", "a": "owner descoped A"})
+        self.assertFalse(state["next"]["milestone_complete"])
+
     def test_truncated_last_line_is_error_and_keeps_state(self):
         write_ledger(self.root, [{"op": "start", "item": "a", "check": CHECK}], raw=b'{"op": "star')
         state = visualizer.build_state(self.root)

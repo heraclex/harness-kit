@@ -433,10 +433,14 @@ function render(s) {
     el("div", n.verified + "/" + n.planned + " verified · milestone_complete: " + n.milestone_complete +
       (n.next ? " · next: " + n.next : ""), n.milestone_complete ? "ok" : "warn", wl);
     const plan = s.ledger.plan, rows = plan.items.map(k => {
-      const it = s.ledger.items[k], unmet = n.blocked[k];
-      return {cells: [k, it ? it.action : (unmet ? "blocked" : "runnable"), unmet ? "needs " + unmet.join(", ") : ""]};
+      const it = s.ledger.items[k], unmet = n.blocked[k], dropped = plan.dropped[k];
+      return {cells: [k, dropped ? "dropped" : it ? it.action : (unmet ? "blocked" : "runnable"),
+        dropped || (unmet ? "needs " + unmet.join(", ") : "")]};
     });
-    table(wl, ["item", "status", "blocked by"], rows);
+    el("div", n.dropped ? Object.keys(n.dropped).length + " dropped · " +
+      n.verified + "/" + n.planned + " active items verified" :
+      n.verified + "/" + n.planned + " verified", "mut", wl);
+    table(wl, ["item", "status", "decision / blocked by"], rows);
     table(wl, ["gate", "approval"], plan.gates.map(g => ({cells: [g, plan.approved[g] ? "approved: " + plan.approved[g] : "pending"],
       cls: plan.approved[g] ? "ok" : "warn"})));
   }

@@ -129,6 +129,21 @@ class AuditTests(unittest.TestCase):
         for choice in brief["decisions_waiting_on_you"]:
             self.assertTrue(choice["evidence"] and choice["recommendation"] and choice["risk"])
 
+    def test_dropping_scope_invalidates_the_pinned_audit_plan(self):
+        pinned = json.loads(self.plan.read_text())
+        pinned["items"]["B"] = {"check": [sys.executable, "verify.py"], "files": []}
+        self.plan.write_text(json.dumps(pinned))
+        self.pin = sha(self.plan)
+        write_jsonl(self.log, [
+            {"op": "plan", "items": ["A", "B"], "gates": ["owner"], "base": "base"},
+            {"op": "drop", "item": "B", "decision": "owner descoped B"},
+        ])
+        result = subprocess.run([sys.executable, SCRIPTS / "audit.py", "--revision", "head",
+                                 "--plan-sha256", self.pin], text=True, capture_output=True, cwd=self.root)
+        self.assertNotEqual(result.returncode, 0)
+        brief = json.loads(result.stdout)
+        self.assertIn("ledger differs from the frozen worklist", brief["attention"][0]["detail"])
+
     def test_claims_require_actual_matching_export_records_before_review(self):
         for index, mutation in ((0, None), (0, {"exit": False}), (0, {"exit": 1}),
                                 (0, {"check": ["other"]}), (1, {"path": "another.txt"}),

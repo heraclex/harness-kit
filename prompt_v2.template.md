@@ -35,7 +35,10 @@ EVIDENCE LOOP & EVOLUTION (v0.0.3+)
 - Freeze the approved completion command per item with `start` and close only with
   `finish` against the exact original command + linked QA/review evidence.
 - Log confirmed failures once per root cause by broken invariant slug (`--class`),
-  never by error text: `fix` -> `challenge` -> `council` -> `escalate` (or cap at 8).
+  never by error text. Give all findings from one attempt the same unique
+  `--attempt` ID, even when their evidence is in separate reports. The item takes
+  the most severe route from that attempt: `fix` -> `challenge` -> `council` ->
+  `escalate` (or cap at 8).
 - Pass scoped role briefs (`brief <role>`, max 5 reminders) before each dispatch.
 - At milestone boundaries only, run `/harness-kit:evolve` (or `/evolve`):
   - Prefer structural enforcement (`promote` proven against separate known-bad

@@ -69,6 +69,7 @@ Pilot data.
 | *Pilot* | *Not a release* | One supervised real milestone using v0.0.6 | Fixtures and baseline metrics captured | — |
 | **v0.0.7** | Prove on real data | **M1b**, `verify-<app>` template, fixes found in the Pilot | Weakened control loses on real fixtures | #14, #15 |
 | **v0.0.8** | Safe autonomy | **M2b** reviewed guardrails and worker contract; **M3b** transcript-checked audit | Both hook handlers reject seeded commands in local tests; seeded audit failures are caught | [milestone](https://github.com/heraclex/harness-kit/milestone/5), #69, #70 |
+| **v0.0.9** | Stabilization | Order-independent retry routing and owner-approved scope drops | Both failure orders preserve the strongest route; dropped scope stays visible, dependent-safe, and cannot produce an empty successful worklist | [milestone](https://github.com/heraclex/harness-kit/milestone/6), #73 |
 | **v0.1.0** | Self-driving, one epic | **M2c** wake-up runner, observation mode first | Unattended single-epic pilot passes the M3b audit | new |
 | **v0.2.0** | Learn | **M4a**, **M4b**, **M1c** | Mining deduplicates; a seeded skill regression fails worktree probes | new |
 | **v0.3.0** | Program | **M2d** multi-epic runner | One real multi-epic run, each epic merged through its own PR | new |
@@ -84,6 +85,8 @@ Pilot data.
   fixtures.
 - v0.0.8 precedes any unattended run, so safety and audit land before the thing
   that needs them.
+- v0.0.9 closes two worklist correctness gaps before a supervised Pilot relies on
+  retry routing or scope-change decisions.
 - v0.1.0 is a real boundary: the first version that runs without a person starting
   each session.
 - M7b and M7c come last. M7a already works from files, and the trace schema should
@@ -201,9 +204,9 @@ Earn trust on one real supervised milestone before enabling any wake-up.
   - Add `approve <gate-id> --decision "..."` to clear a gate declared in `plan`.
     Like `resume`, it records an attestation, not an identity check. Unknown gate
     IDs are refused.
-  - Add `next` to return the next runnable item, blocked items and pending approvals,
-    and `milestone_complete: true` only when every planned item is verified and every
-    declared approval gate is cleared.
+  - Add `next` to return runnable and blocked items, pending approvals and recorded
+    scope drops. `milestone_complete: true` requires at least one active item, every
+    active item verified and every declared approval gate cleared.
   - Add optional `fail --role <slug>` (producer) alongside `--gate` (detector).
     `status` reports per-role failures, first-pass rate and which gate caught each
     defect.
