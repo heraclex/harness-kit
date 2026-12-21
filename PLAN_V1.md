@@ -69,7 +69,7 @@ Pilot data.
 | *Pilot* | *Not a release* | One supervised real milestone using v0.0.6 | Fixtures and baseline metrics captured | — |
 | **v0.0.7** | Prove on real data | **M1b**, `verify-<app>` template, fixes found in the Pilot | Weakened control loses on real fixtures | #14, #15 |
 | **v0.0.8** | Safe autonomy | **M2b** reviewed guardrails and worker contract; **M3b** transcript-checked audit | Both hook handlers reject seeded commands in local tests; seeded audit failures are caught | [milestone](https://github.com/heraclex/harness-kit/milestone/5), #69, #70 |
-| **v0.0.9** | Stabilization | Order-independent retry routing and owner-approved scope drops | Both failure orders preserve the strongest route; dropped scope stays visible, dependent-safe, and cannot produce an empty successful worklist | [milestone](https://github.com/heraclex/harness-kit/milestone/6), #73 |
+| **v0.0.9** | Stabilization | Order-independent retry routing and owner-approved scope drops | Both failure orders preserve the strongest route; dropped scope stays visible, dependent-safe, and cannot produce an empty successful worklist | [milestone](https://github.com/heraclex/harness-kit/milestone/6), #73, #75 |
 | **v0.1.0** | Self-driving, one epic | **M2c** wake-up runner, observation mode first | Unattended single-epic pilot passes the M3b audit | new |
 | **v0.2.0** | Learn | **M4a**, **M4b**, **M1c** | Mining deduplicates; a seeded skill regression fails worktree probes | new |
 | **v0.3.0** | Program | **M2d** multi-epic runner | One real multi-epic run, each epic merged through its own PR | new |
