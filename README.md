@@ -135,15 +135,16 @@ Run from the project root (copy the scripts into `scripts/` like `evolution.py`)
 
 ```bash
 python3 scripts/evolution.py plan M1-1 M1-2 --gate release-ok --needs M1-2=M1-1
-python3 scripts/evolution.py next        # runnable, blocked, pending approvals, milestone_complete
+python3 scripts/evolution.py next        # runnable, blocked, dropped, pending approvals, milestone_complete
 python3 scripts/evolution.py approve release-ok --decision "owner signed off"
+python3 scripts/evolution.py drop M1-2 --decision "Owner descoped this item"
 python3 scripts/decisions.py add --phase build --item M1-1 --decision "retry" --why "flaky gate"
 python3 scripts/decisions.py list
 python3 scripts/visualizer.py --port 8765   # read-only, 127.0.0.1 only, no VS Code needed
 ```
 
 See the [evidence loop](skills/harness/references/evolution-loop.md) for `--role`,
-amendments and the per-role scorecard.
+`--attempt`, amendments, owner-approved scope drops and the per-role scorecard.
 
 For a [transcript-checked closing brief](skills/harness/references/run-audit.md),
 opt in at kickoff. The read-only audit compares a pinned plan, gate results and

@@ -15,7 +15,8 @@ LOG = Path("_workspace/evolution.jsonl")
 ROUTES = ("fix", "challenge", "council", "escalate")
 MAX_FAILURES = 8
 BRIEF_LIMIT = 5
-OPS = ("start", "finish", "fail", "pause", "resume", "lesson", "promote", "plan", "approve")
+OPS = ("start", "finish", "fail", "pause", "resume", "lesson", "promote", "plan", "approve",
+       "drop")
 ITEM_ID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 SLUG = r"[a-z][a-z0-9-]{0,63}"
 
@@ -29,15 +30,44 @@ class Item:
     evidence: str = ""
     paused: str = ""
     role: str = ""
+    failure_rounds: dict[str, dict[str, str]] = field(default_factory=dict)
+    current_round: str = ""
+    legacy_rounds: dict[str, int] = field(default_factory=dict)
 
-    def fail(self, category: str, evidence: str) -> None:
+    def fail(self, category: str, evidence: str, attempt: str | None = None) -> None:
+        if attempt is not None:
+            round_id = f"explicit:{attempt}"
+            if round_id in self.failure_rounds and self.current_round != round_id:
+                raise ValueError(f"attempt ID already used: {attempt}")
+        else:
+            base = f"legacy:{evidence}"
+            generation = self.legacy_rounds.get(base, 0)
+            round_id = f"{base}:{generation}"
+            if self.current_round != round_id and round_id in self.failure_rounds:
+                generation += 1
+                round_id = f"{base}:{generation}"
+            if self.current_round == round_id and category in self.failure_rounds[round_id]:
+                generation += 1
+                round_id = f"{base}:{generation}"
+
+        routes = self.failure_rounds.get(round_id, {})
+        if category in routes and attempt is not None:
+            raise ValueError(f"failure class already recorded for attempt {attempt}: {category}")
+
         self.failures += 1
         self.attempts[category] += 1
         self.evidence = evidence
         if self.attempts.total() >= MAX_FAILURES:
-            self.action = "escalate"
+            route = "escalate"
         else:
-            self.action = ROUTES[self.attempts[category] - 1]
+            route = ROUTES[min(self.attempts[category] - 1, len(ROUTES) - 1)]
+        if self.current_round != round_id:
+            routes = self.failure_rounds.setdefault(round_id, {})
+            if attempt is None:
+                self.legacy_rounds[base] = generation
+            self.current_round = round_id
+        routes[category] = route
+        self.action = max(routes.values(), key=ROUTES.index)
 
     def report(self) -> dict:
         return {
@@ -126,6 +156,7 @@ class Ledger:
                 "needs": {key: list(deps) for key, deps in self.plan["needs"].items()},
                 "base": self.plan["base"],
                 "approved": dict(self.plan["approved"]),
+                "dropped": dict(self.plan["dropped"]),
             }
         return report
 
@@ -146,7 +177,8 @@ class Ledger:
         runnable, in_progress, paused, escalated = [], [], [], []
         blocked: dict[str, list[str]] = {}
         verified = 0
-        for key in self.plan["items"]:
+        active = [key for key in self.plan["items"] if key not in self.plan["dropped"]]
+        for key in active:
             item = self.items.get(key)
             if item is None:
                 unmet = self.unmet(key)
@@ -165,15 +197,17 @@ class Ledger:
         pending = [gate for gate in self.plan["gates"] if gate not in self.plan["approved"]]
         suggestion = in_progress[0]["item"] if in_progress else (runnable[0] if runnable else None)
         return {
-            "planned": len(self.plan["items"]),
+            "planned": len(active),
+            "total_planned": len(self.plan["items"]),
             "verified": verified,
+            "dropped": dict(self.plan["dropped"]),
             "runnable": runnable,
             "in_progress": in_progress,
             "blocked": blocked,
             "pending_approvals": pending,
             "paused": paused,
             "escalated": escalated,
-            "milestone_complete": verified == len(self.plan["items"]) and not pending,
+            "milestone_complete": bool(active) and verified == len(active) and not pending,
             "next": suggestion,
         }
 
@@ -195,7 +229,8 @@ class Ledger:
             raise ValueError("--decision is only recorded with --amend")
         if self.plan is None and not items:
             raise ValueError("plan at least one item")
-        old = self.plan or {"items": [], "gates": [], "needs": {}, "base": base, "approved": {}}
+        old = self.plan or {"items": [], "gates": [], "needs": {}, "base": base,
+                            "approved": {}, "dropped": {}}
         seen = set(old["items"]) | set(old["gates"])
         for name, pattern in [(n, ITEM_ID) for n in items] + [(g, SLUG) for g in gates]:
             if not isinstance(name, str) or not re.fullmatch(pattern, name):
@@ -216,6 +251,8 @@ class Ledger:
             for dep in deps:
                 if dep not in all_items and dep not in all_gates:
                     raise ValueError(f"unknown dependency for {target}: {dep}")
+                if dep in old["dropped"]:
+                    raise ValueError(f"dependency was dropped: {dep}")
                 if dep in merged.setdefault(target, []):
                     continue
                 met = (dep in old["approved"] if dep in all_gates
@@ -231,7 +268,8 @@ class Ledger:
             raise ValueError(f"dependency cycle: {' -> '.join(cycle)}")
         approved = dict(old["approved"])
         self.plan = {"items": all_items, "gates": all_gates, "needs": merged,
-                     "base": old["base"], "approved": approved}
+                     "base": old["base"], "approved": approved,
+                     "dropped": dict(old["dropped"])}
         return self.status()["plan"]
 
     def boundary(self, category: str) -> Pattern:
@@ -272,6 +310,26 @@ class Ledger:
                 raise ValueError("approve requires --decision")
             self.plan["approved"][gate] = event["decision"]
             return self.status()["plan"]
+        if op == "drop":
+            if self.plan is None:
+                raise ValueError("no plan: only planned items can be dropped")
+            key = event["item"]
+            if key not in self.plan["items"]:
+                raise ValueError(f"not in the plan: {key}")
+            if key in self.plan["dropped"]:
+                raise ValueError(f"already dropped: {key}")
+            item = self.items.get(key)
+            if item and item.action == "done":
+                raise ValueError(f"cannot drop already verified item: {key}")
+            dependents = [target for target, deps in self.plan["needs"].items()
+                          if key in deps and target not in self.plan["dropped"]]
+            if dependents:
+                raise ValueError(f"dependents must be dropped first: {', '.join(dependents)}")
+            active = [name for name in self.plan["items"] if name not in self.plan["dropped"]]
+            if len(active) <= 1:
+                raise ValueError("cannot drop the last active item")
+            self.plan["dropped"][key] = event["decision"]
+            return dict(self.plan["dropped"])
         if op in ("lesson", "promote"):
             category = event["category"]
             pattern = self.boundary(category)
@@ -299,6 +357,8 @@ class Ledger:
             if self.plan is not None:
                 if key not in self.plan["items"]:
                     raise ValueError(f"not in the plan: {key}; amend the plan first")
+                if key in self.plan["dropped"]:
+                    raise ValueError(f"cannot start dropped item: {key}")
                 unmet = self.unmet(key)
                 if unmet:
                     raise ValueError(f"blocked by: {', '.join(unmet)}")
@@ -306,6 +366,8 @@ class Ledger:
             return self.items[key].report()
         if key not in self.items:
             raise ValueError("unknown item: start it first")
+        if self.plan is not None and key in self.plan["dropped"]:
+            raise ValueError(f"cannot {op} dropped item: {key}")
         item = self.items[key]
         if op == "resume":
             if item.paused:
@@ -313,6 +375,7 @@ class Ledger:
             elif item.action == "escalate":
                 item.attempts.clear()
                 item.action = "build"
+                item.current_round = ""
             else:
                 raise ValueError("resume requires a pause or escalation")
         elif item.paused or item.action in ("done", "escalate"):
@@ -321,7 +384,7 @@ class Ledger:
             item.paused = event["reason"]
         elif op == "fail":
             category = event["category"]
-            item.fail(category, event["evidence"])
+            item.fail(category, event["evidence"], event.get("attempt"))
             self.gates[event["gate"]] += 1
             self.failures.append((event.get("role") or item.role, category, event["gate"]))
             self.classes.setdefault(category, Pattern()).observe(key)
@@ -364,6 +427,7 @@ FIELDS = {
     "finish": {"item": is_text, "check": "check", "evidence": is_text,
                "exit": lambda v: isinstance(v, int) and not isinstance(v, bool)},
     "fail": {"item": is_text, "gate": is_slug, "category": is_slug, "evidence": is_text},
+    "drop": {"item": is_text, "decision": is_text},
     "pause": {"item": is_text, "reason": is_text},
     "resume": {"item": is_text, "decision": is_text},
     "lesson": {"category": is_slug, "role": is_slug, "rule": is_text},
@@ -387,6 +451,10 @@ def validate(event: dict) -> None:
             raise ValueError(f"malformed {op} event: invalid {name}")
     if op in ("start", "fail") and "role" in event and not is_slug(event["role"]):
         raise ValueError(f"malformed {op} event: invalid role")
+    if op == "fail" and "attempt" in event and (
+            not isinstance(event["attempt"], str)
+            or not re.fullmatch(ITEM_ID, event["attempt"])):
+        raise ValueError("malformed fail event: invalid attempt")
 
 
 def is_names(value) -> bool:
@@ -445,6 +513,7 @@ def parse_args(argv: list[str]) -> dict:
         if op == "fail":
             cmd.add_argument("--gate", required=True)
             cmd.add_argument("--class", dest="category", required=True)
+            cmd.add_argument("--attempt", help="stable ID shared by findings from one attempt")
         if op in ("start", "fail"):
             cmd.add_argument("--role")
         if op == "pause":
@@ -464,6 +533,9 @@ def parse_args(argv: list[str]) -> dict:
     expected.add_argument("--expect", help="expected complete output line")
     expected.add_argument("--expect-contains", dest="expect_contains",
                            help="expected output substring; tracebacks are rejected")
+    drop = commands.add_parser("drop")
+    drop.add_argument("item")
+    drop.add_argument("--decision", required=True)
 
     split = argv.index("--") if "--" in argv else len(argv)
     event = vars(parser.parse_args(argv[:split]))
@@ -477,8 +549,12 @@ def parse_args(argv: list[str]) -> dict:
                 parser.error(f"use a stable lowercase slug for {name}")
             if name == "items" and not re.fullmatch(ITEM_ID, text):
                 parser.error(f"invalid item id: {text}")
+            if name == "attempt" and not re.fullmatch(ITEM_ID, text):
+                parser.error(f"invalid attempt id: {text}")
     if event["op"] in ("start", "fail") and event["role"] is None:
         del event["role"]
+    if event["op"] == "fail" and event["attempt"] is None:
+        del event["attempt"]
     if event["op"] == "plan":
         event["gates"] = event["gates"] or []
         needs: dict[str, list[str]] = {}

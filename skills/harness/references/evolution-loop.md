@@ -43,15 +43,22 @@ python3 scripts/evolution.py plan M1-7 M1-8 --gate release-ok --needs M1-8=M1-7,
 - With a plan, `start` refuses items outside it and items with unmet dependencies.
 - A second `plan` is refused unless `--amend --decision "..."` is given. An amendment
   may only **add** items, gates and dependencies; never remove or rewrite.
+- To record an owner-approved scope change, use
+  `python3 scripts/evolution.py drop ITEM --decision "..."`. Drops preserve the
+  original plan and decision, but are not verification. Drop dependents first;
+  verified items and the last active item cannot be dropped. Gates remain in force.
+  `status` and `next` show the drops; `next.planned` counts active items and
+  `next.total_planned` retains the original total. An empty plan never completes.
 - `approve release-ok --decision "..."` clears a declared gate once the human stop is
   satisfied. It records an attestation, not an identity check. Unknown and
   already-approved gates are refused.
 - `next` is read-only. It reports `runnable`, `blocked` (item to unmet deps),
   `pending_approvals`, `paused`, `escalated`, a suggested `next` item and
-  `milestone_complete`. That flag is `true` only when every planned item is verified
-  and every declared gate is approved. Never declare the run done from prose or an
-  empty in-progress list. Ledgers without a plan behave as before; an older helper
-  stops with an upgrade message on `plan`/`approve` events.
+  `dropped` alongside `milestone_complete`. That flag is `true` only when at least
+  one item remains active, every active item is verified and every declared gate is
+  approved. Never declare the run done from prose or an empty in-progress list.
+  Ledgers without a plan behave as before; an older helper stops with an upgrade
+  message on `plan`/`approve`/`drop` events.
 
 ## Step 0: start or recover
 
@@ -80,6 +87,21 @@ On a confirmed failure, log **once per failed attempt per root cause**, before f
 ```sh
 python3 scripts/evolution.py fail M1-7 --gate review --class contract-shape --evidence _workspace/review-7-r1.txt
 ```
+
+For multiple findings from one attempt, pass the **same unique attempt ID** to each
+failure, even when they cite different reports:
+
+```sh
+python3 scripts/evolution.py fail M1-7 --gate review --class contract-shape --attempt review-r2 --evidence _workspace/review-7-r2.txt
+python3 scripts/evolution.py fail M1-7 --gate qa --class test-identity --attempt review-r2 --evidence _workspace/qa-7-r2.txt
+```
+
+The item follows the most severe route among the classes in that attempt, regardless
+of logging order; per-class retry counts are unchanged. IDs are unique per item and
+cannot be reused after another attempt starts. For old ledger events without IDs,
+the evidence path groups findings; a repeated class or a later return to that path
+starts a new inferred attempt. Prefer explicit IDs for new work, especially when an
+attempt produces multiple reports or a report path may be reused.
 
 `--gate` is the detector that caught the defect; `--role` is the producer that caused
 it (default: the item's `start --role`). Without a role, the failure counts as

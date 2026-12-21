@@ -43,8 +43,11 @@ class EvolutionTests(unittest.TestCase):
     def start(self, item):
         self.cli("start", item, "--", *CHECK)
 
-    def finding(self, item, evidence, category="contract", gate="review"):
-        return self.cli("fail", item, "--gate", gate, "--class", category, "--evidence", evidence)
+    def finding(self, item, evidence, category="contract", gate="review", attempt=None, error=None):
+        args = ["fail", item, "--gate", gate, "--class", category, "--evidence", evidence]
+        if attempt is not None:
+            args.extend(["--attempt", attempt])
+        return self.cli(*args, error=error)
 
     def finish(self, item, **kwargs):
         self.cli("finish", item, "--evidence", "QA + review: report.txt", "--", *CHECK, **kwargs)
@@ -80,6 +83,48 @@ class EvolutionTests(unittest.TestCase):
         self.finish("A", error="paused")
         self.cli("resume", "A", "--decision", "quota restored")
         self.assertEqual(self.finding("A", "one more")["action"], "escalate")
+
+    def test_explicit_attempt_uses_strongest_route_independent_of_order(self):
+        for findings in (
+            (("runner-output-trust", "council"), ("test-identity", "challenge")),
+            (("test-identity", "challenge"), ("runner-output-trust", "council")),
+        ):
+            with self.subTest(findings=findings):
+                self.log.unlink(missing_ok=True)
+                self.start("A")
+                for index in range(2):
+                    self.finding("A", f"prior-runner-{index}.md",
+                                 category="runner-output-trust", attempt=f"runner-r{index}")
+                self.finding("A", "prior-identity.md", category="test-identity", attempt="identity-r0")
+                for category, _ in findings:
+                    self.finding("A", f"review-{category}.md", category=category, attempt="review-r2")
+                self.assertEqual(self.cli("status")["items"]["A"]["action"], "council")
+                attempts = self.cli("status")["items"]["A"]["attempts"]
+                self.assertEqual(attempts, {"runner-output-trust": 3, "test-identity": 2})
+
+    def test_legacy_same_evidence_groups_routes_and_new_attempt_replaces_route(self):
+        for findings in (
+            (("runner-output-trust", "council"), ("test-identity", "challenge")),
+            (("test-identity", "challenge"), ("runner-output-trust", "council")),
+        ):
+            with self.subTest(findings=findings):
+                self.log.unlink(missing_ok=True)
+                self.start("A")
+                self.finding("A", "prior-runner-1.md", category="runner-output-trust")
+                self.finding("A", "prior-runner-2.md", category="runner-output-trust")
+                self.finding("A", "prior-identity.md", category="test-identity")
+                for category, _ in findings:
+                    self.finding("A", "review-r2.md", category=category)
+                self.assertEqual(self.cli("status")["items"]["A"]["action"], "council")
+                self.finding("A", "review-r3.md", category="format")
+                self.assertEqual(self.cli("status")["items"]["A"]["action"], "fix")
+
+    def test_attempt_id_is_validated_and_duplicate_class_is_rejected(self):
+        self.start("A")
+        self.finding("A", "review.md", attempt="review-r2")
+        self.finding("A", "review.md", attempt="review-r2", error="already recorded")
+        self.finding("A", "review.md", attempt="Bad ID", error="attempt")
+        self.assertEqual(self.cli("status")["items"]["A"]["failures"], 1)
 
     def test_lesson_recurrence_without_a_second_item_and_no_mid_run_edits(self):
         self.start("A")
@@ -297,6 +342,49 @@ class EvolutionTests(unittest.TestCase):
         self.assertFalse(report["milestone_complete"])
         self.cli("approve", "release", "--decision", "ship it")
         self.assertTrue(self.cli("next")["milestone_complete"])
+
+    def test_drop_preserves_decisions_dependencies_and_requires_nonempty_completion(self):
+        self.cli("plan", "A", "B", "C", "--gate", "owner", "--needs", "B=A")
+        self.start("A")
+        self.finding("A", "escalated report", category="contract")
+        self.finding("A", "escalated report 2", category="contract")
+        self.finding("A", "escalated report 3", category="contract")
+        self.finding("A", "escalated report 4", category="contract")
+        self.cli("drop", "A", "--decision", "Owner descoped and reverted A",
+                 error="dependents must be dropped first")
+        self.cli("drop", "missing", "--decision", "out of scope", error="not in the plan")
+        self.cli("drop", "B", "--decision", "Owner descoped dependent B")
+        dropped = self.cli("drop", "A", "--decision", "Owner descoped and reverted A")
+        self.assertEqual(dropped, {"A": "Owner descoped and reverted A", "B": "Owner descoped dependent B"})
+        self.cli("drop", "C", "--decision", "Remove the final active item",
+                 error="cannot drop the last active item")
+        report = self.cli("next")
+        self.assertEqual((report["planned"], report["total_planned"], report["verified"]), (1, 3, 0))
+        self.assertEqual(report["dropped"], {
+            "A": "Owner descoped and reverted A", "B": "Owner descoped dependent B"})
+        self.assertEqual(report["runnable"], ["C"])
+        self.assertFalse(report["milestone_complete"])
+        self.start("C")
+        self.finish("C")
+        self.assertFalse(self.cli("next")["milestone_complete"])
+        self.cli("approve", "owner", "--decision", "Owner approved the remaining scope")
+        report = self.cli("next")
+        self.assertTrue(report["milestone_complete"])
+        self.assertEqual((report["verified"], report["planned"]), (1, 1))
+
+    def test_drop_refuses_verified_items_and_replayed_drop_is_validated(self):
+        self.cli("plan", "A", "B")
+        self.start("A")
+        self.finish("A")
+        self.cli("drop", "A", "--decision", "too late", error="already verified")
+        self.cli("drop", "B", "--decision", "owner descoped B")
+        self.cli("drop", "B", "--decision", "duplicate decision", error="already dropped")
+        bad = evolution.Ledger()
+        bad.apply({"op": "plan", "items": ["A"], "gates": [], "needs": {},
+                   "base": None, "amend": False, "decision": None})
+        with self.assertRaisesRegex(ValueError, "malformed drop event"):
+            bad.apply({"op": "drop", "item": "A", "decision": " "})
+        self.assertEqual(bad.status()["plan"]["dropped"], {})
 
     def test_approve_and_start_respect_the_frozen_plan(self):
         self.cli("approve", "design", "--decision", "ok", error="no plan")
