@@ -32,7 +32,11 @@ def read_rows(path: Path) -> list[dict]:
     path = Path(path)
     if not path.exists():
         return []
-    text = path.read_bytes().decode("utf-8", errors="replace")
+    return parse_rows(path.read_bytes().decode("utf-8", errors="replace"))
+
+
+def parse_rows(text: str) -> list[dict]:
+    """Parse a single snapshot, including when the auditor has already read it."""
     lines = text.split("\n")
     lines.pop()  # text after the final newline is empty or a truncated line
     rows = []

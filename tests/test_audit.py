@@ -1,0 +1,193 @@
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills/harness/scripts"
+sys.path.insert(0, str(SCRIPTS))
+import decisions  # noqa: E402
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def write_jsonl(path, records):
+    path.write_text("".join(json.dumps(row) + "\n" for row in records), encoding="utf-8")
+
+
+class AuditTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        work = self.root / "_workspace"
+        packet = work / "audit"
+        (packet / "reports").mkdir(parents=True)
+        self.log, self.trail = work / "evolution.jsonl", work / "decisions.tsv"
+        self.export, self.plan = packet / "transcript.jsonl", packet / "plan.json"
+        self.review = packet / "review.json"
+        self.report = packet / "reports/A.json"
+        self.gate = self.root / "verify.py"
+        self.gate.write_text("from pathlib import Path\n"
+                             "assert Path('product.txt').read_text() == 'ready\\n'\n"
+                             "Path('executed').touch()\n")
+        self.product = self.root / "product.txt"
+        self.product.write_text("ready\n")
+        command = [sys.executable, "verify.py"]
+        self.plan.write_text(json.dumps({
+            "base": "base", "items": {"A": {"check": command, "files": ["product.txt"]}},
+            "needs": {}, "gates": ["owner"], "gate_files": {"verify.py": sha(self.gate)},
+        }))
+        self.pin = sha(self.plan)
+        self.history = [
+            {"op": "plan", "items": ["A"], "gates": ["owner"], "base": "base"},
+            {"op": "start", "item": "A", "check": command},
+            {"op": "finish", "item": "A", "check": command, "exit": 0,
+             "evidence": "_workspace/audit/reports/A.json"},
+            {"op": "approve", "gate": "owner", "decision": "ship"},
+        ]
+        write_jsonl(self.log, self.history)
+        self.report.write_text(json.dumps({"item": "A", "revision": "head", "verdict": "pass",
+                                           "run": "call1", "files": {"product.txt": "read1"}}))
+        self.events = [
+            {"source": "call1", "kind": "run", "item": "A", "revision": "head",
+             "check": command, "exit": 0},
+            {"source": "read1", "kind": "file", "item": "A", "revision": "head",
+             "path": "product.txt", "sha256": sha(self.product)},
+            {"source": "turn1", "kind": "decision", "item": "A", "decision": "gate passed",
+             "row": "1", "result": "passed", "support": "call1"},
+            {"source": "turn2", "kind": "decision", "item": "A", "decision": "output checked",
+             "row": "2", "result": "checked", "support": "read1"},
+            {"source": "turn3", "kind": "approval", "gate": "owner", "decision": "ship",
+             "revision": "head"},
+        ]
+        write_jsonl(self.export, self.events)
+        for event in self.events[2:4]:
+            decisions.append_row(self.trail, {"phase": "verify", "why": "local check", "item": "A",
+                                              "decision": event["decision"], "result": event["result"],
+                                              "evidence": event["source"]})
+
+    def audit(self, clean=False):
+        result = subprocess.run([sys.executable, SCRIPTS / "audit.py", "--revision", "head",
+                                 "--plan-sha256", self.pin], text=True, capture_output=True, cwd=self.root)
+        self.assertEqual(result.returncode, 0 if clean else 1, result.stderr + result.stdout)
+        brief = json.loads(result.stdout)
+        self.assertEqual(brief["clean"], clean, brief)
+        self.assertEqual(bool(brief["attention"]), not clean, brief)
+        self.assertFalse((self.root / "executed").exists())
+        return brief
+
+    def sign(self):
+        brief = self.audit()
+        self.assertTrue(brief["evidence_sha256"], brief)
+        self.assertIn("review.json", brief["attention"][0]["evidence"])
+        self.review.write_text(json.dumps({"reviewer": "fixture", "checked_originals": True,
+                                           "revision": "head", "verdict": "approve",
+                                           "evidence_sha256": brief["evidence_sha256"]}))
+
+    def test_complete_fixture_is_read_only_and_signoff_expires_with_evidence(self):
+        self.log.unlink()
+
+        def run(*args):
+            subprocess.run([sys.executable, SCRIPTS / "evolution.py", *args], cwd=self.root,
+                           capture_output=True, check=True)
+
+        run("plan", "A", "--base", "base", "--gate", "owner")
+        run("start", "A", "--", sys.executable, "verify.py")
+        run("finish", "A", "--evidence", "_workspace/audit/reports/A.json",
+            "--", sys.executable, "verify.py")
+        run("approve", "owner", "--decision", "ship")
+        (self.root / "executed").unlink()  # Only finish, never the audit, should run the check.
+        self.sign()
+        before = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        brief = self.audit(clean=True)
+        self.assertEqual(brief["landed"], ["A"])
+        self.assertFalse(brief["decisions_waiting_on_you"])
+        self.assertEqual(before, {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()})
+        decisions.append_row(self.trail, {"phase": "session", "item": "-", "decision": "start",
+                                          "why": "new session"})
+        self.assertIn("stale", self.audit()["attention"][0]["detail"])
+
+    def test_review_must_cover_originals_and_the_final_revision(self):
+        self.sign()
+        approved = json.loads(self.review.read_bytes())
+        for mutation in ({"checked_originals": 1}, {"revision": "old"}, {"verdict": "reject"}):
+            with self.subTest(mutation=mutation):
+                self.review.write_text(json.dumps({**approved, **mutation}))
+                self.assertIn("review.json", self.audit()["attention"][0]["evidence"])
+
+    def test_missing_planned_item_and_missing_approval(self):
+        write_jsonl(self.log, self.history[:1])
+        brief = self.audit()
+        self.assertIsNone(brief["evidence_sha256"])
+        self.assertIn("planned item not verified", str(brief["attention"]))
+        self.assertIn("pending approval", str(brief["attention"]))
+        for choice in brief["decisions_waiting_on_you"]:
+            self.assertTrue(choice["evidence"] and choice["recommendation"] and choice["risk"])
+
+    def test_claims_require_actual_matching_export_records_before_review(self):
+        for index, mutation in ((0, None), (0, {"exit": False}), (0, {"exit": 1}),
+                                (0, {"check": ["other"]}), (1, {"path": "another.txt"}),
+                                (2, {"decision": "unrelated"}), (2, {"support": "read1"}),
+                                (3, {"support": "call1"}), (4, {"revision": "old"})):
+            with self.subTest(index=index, mutation=mutation):
+                records = [dict(event) for event in self.events]
+                if mutation is None:
+                    del records[index]
+                else:
+                    records[index].update(mutation)
+                write_jsonl(self.export, records)
+                brief = self.audit()
+                self.assertIsNone(brief["evidence_sha256"], brief)
+                self.assertNotIn("review.json", str(brief["attention"]))
+
+    def test_edited_gate_command_or_gate_contents_or_frozen_plan(self):
+        for event in self.history[1:3]:
+            event["check"] = ["other"]
+        write_jsonl(self.log, self.history)
+        self.assertIn("changed gate", str(self.audit()["attention"]))
+        self.gate.write_text("pass\n")
+        self.assertIn("gate file changed", str(self.audit()["attention"]))
+        self.plan.write_bytes(self.plan.read_bytes() + b"\n")
+        self.assertIn("fingerprint", str(self.audit()["attention"]))
+
+    def test_missing_report_changed_file_and_unsupported_success(self):
+        original = self.report.read_bytes()
+        self.report.unlink()
+        self.assertIn("reports/A.json", str(self.audit()["attention"]))
+        self.report.write_bytes(original)
+        self.product.write_text("replaced\n")
+        self.assertIn("product.txt", str(self.audit()["attention"]))
+        self.product.write_text("ready\n")
+        decisions.append_row(self.trail, {"item": "A", "phase": "verify", "decision": "more checks",
+                                          "why": "claimed", "result": "passed", "evidence": "missing"})
+        self.assertIn("decisions.tsv:id=3", str(self.audit()["attention"]))
+
+    def test_superseding_correction_requires_evidence_without_rewriting_history(self):
+        before = self.trail.read_bytes()
+        row = {"item": "A", "phase": "audit", "decision": "withdraw extra claim",
+               "why": "not needed", "result": "discarded", "evidence": "turn4", "supersedes": "2"}
+        decisions.append_row(self.trail, row)
+        self.assertIn("decisions.tsv:id=3", str(self.audit()["attention"]))
+        self.events[3] = {"source": "turn4", "kind": "decision", "item": "A", "row": "3",
+                          "decision": row["decision"], "result": "discarded"}
+        write_jsonl(self.export, self.events)
+        self.sign()
+        self.assertIn("_workspace/decisions.tsv:id=2", self.audit(clean=True)["discarded"])
+        self.assertTrue(self.trail.read_bytes().startswith(before))
+
+    def test_truncated_ambiguous_and_linked_inputs_never_pass(self):
+        for path in (self.trail, self.log, self.export):
+            data = path.read_bytes()
+            path.write_bytes(data[:-1])
+            self.assertIn("truncated", str(self.audit()["attention"]))
+            path.write_bytes(data)
+        write_jsonl(self.export, self.events + self.events[:1])
+        self.assertIn("duplicate", str(self.audit()["attention"]))
+        self.export.unlink()
+        self.export.symlink_to(self.log)
+        self.assertIn("linked", str(self.audit()["attention"]))
