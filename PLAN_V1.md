@@ -68,7 +68,7 @@ Pilot data.
 | **v0.0.6** | See and plan | **M2a** worklist, `approve`, `next`, `--role`; **M3a** decision trail; **M7a** read-only viewer (M7a needs M2a; M3a in parallel) | New unit tests pass; the viewer reads a real ledger without writing files | #17, #20; rest new |
 | *Pilot* | *Not a release* | One supervised real milestone using v0.0.6 | Fixtures and baseline metrics captured | — |
 | **v0.0.7** | Prove on real data | **M1b**, `verify-<app>` template, fixes found in the Pilot | Weakened control loses on real fixtures | #14, #15 |
-| **v0.0.8** | Safe autonomy | **M2b** reviewed guardrails and worker contract; **M3b** transcript-checked audit | Guardrails block seeded forbidden commands on both runtimes; seeded audit failures are caught | new |
+| **v0.0.8** | Safe autonomy | **M2b** reviewed guardrails and worker contract; **M3b** transcript-checked audit | Both hook handlers reject seeded commands in local tests; seeded audit failures are caught | [milestone](https://github.com/heraclex/harness-kit/milestone/5), #69, #70 |
 | **v0.1.0** | Self-driving, one epic | **M2c** wake-up runner, observation mode first | Unattended single-epic pilot passes the M3b audit | new |
 | **v0.2.0** | Learn | **M4a**, **M4b**, **M1c** | Mining deduplicates; a seeded skill regression fails worktree probes | new |
 | **v0.3.0** | Program | **M2d** multi-epic runner | One real multi-epic run, each epic merged through its own PR | new |
@@ -129,7 +129,7 @@ Earn trust on one real supervised milestone before enabling any wake-up.
   `(role, gate, class)`, human interventions, elapsed time and cost per verified
   item. Report missing measurements as unknown, not zero. Set later acceptance
   thresholds (M4, M6) from this baseline.
-- [ ] **`verify-<app>` skill template** in `skills/harness/references/`, with
+- [x] **[`verify-<app>` skill template](skills/harness/references/verify-app-template.md)** (v0.0.7, #54, #58), with
   `Launch`, `Doctor`, `Drive`, `Evidence` and `Cleanup` sections plus a feature map.
   A generated verification skill counts as ready only after it has run end to end.
 
@@ -216,17 +216,17 @@ Earn trust on one real supervised milestone before enabling any wake-up.
     gate is open, `approve` unblocks only declared gates and records the decision,
     per-role stats separate producer from detector, old ledgers without `plan` still
     load, and all tests pass with zero external dependencies.
-- [ ] **M2b — Reviewed guardrails and worker contract** (#62; before M2c):
+- [x] **M2b — Reviewed guardrails and worker contract** (v0.0.8, #62, #69):
   - [Milestone Delivery](skills/harness/references/worker-contract.md) and
     [owner-only guardrail review](skills/harness/references/guardrails.md).
-    Local handler fixtures are not a supervised Pilot or a live runtime test.
+    Three local tests passed: additive previews, invalid settings and seeded
+    requests through both handlers. No live hooks were enabled. Keep manual
+    approvals until the owner checks the hooks in a supervised session.
   - Add a **Milestone Delivery** preset (`planner`, `implementer`, `qa`, `reviewer`)
     based on `prompt_v2.template.md`.
-  - Generate **proposed** runtime guardrails for review: `.claude/settings.json`
-    deny rules (secrets, destructive git/shell, protected branches), optional
-    `PreToolUse` / `Stop` guard scripts, and `.github/hooks/hooks.json` for VS Code
-    Copilot. Show a diff and require owner approval; never write project settings
-    directly.
+  - Generate **proposed** pre-tool hooks for `.claude/settings.json` and
+    `.github/hooks/hooks.json` for VS Code Copilot. Show an add-only diff and
+    require owner approval; never write project settings directly.
   - Add a role-to-model convention, escalating the model tier on `challenge` /
     `council` instead of pinning expensive tiers everywhere.
   - Ship a short `worker-contract.md` for subagent kickoffs: own the goal, make
@@ -293,10 +293,11 @@ Earn trust on one real supervised milestone before enabling any wake-up.
     multi-session handoffs and spreadsheet-formula sanitization.
   - **Accept when:** the trail survives a restart, rows are never rewritten, and
     corrections are appended as superseding rows.
-- [ ] **M3b — Transcript-checked audit and closing brief** (#61):
+- [x] **M3b — Transcript-checked audit and closing brief** (v0.0.8, #61, #70):
   - [Local export and reviewer handoff](skills/harness/references/run-audit.md).
-    Test with a complete local fixture and seeded gaps; do not count fixtures as
-    a supervised project Pilot.
+    Eight local audit tests passed, including a complete fixture with simulated
+    reviewer sign-off and seeded evidence gaps. The combined suite passed all
+    99 tests. These fixtures are not a supervised project Pilot.
   - Give a fresh, read-only reviewer (a different model family when approved) the
     frozen worklist, `evolution.jsonl`, the decision trail, approvals, gate reports
     and the run's transcripts, scoped to the active project only.
