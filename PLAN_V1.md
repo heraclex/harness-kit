@@ -216,7 +216,10 @@ Earn trust on one real supervised milestone before enabling any wake-up.
     gate is open, `approve` unblocks only declared gates and records the decision,
     per-role stats separate producer from detector, old ledgers without `plan` still
     load, and all tests pass with zero external dependencies.
-- [ ] **M2b — Reviewed guardrails and worker contract** (after Pilot, before M2c):
+- [ ] **M2b — Reviewed guardrails and worker contract** (#62; before M2c):
+  - [Milestone Delivery](skills/harness/references/worker-contract.md) and
+    [owner-only guardrail review](skills/harness/references/guardrails.md).
+    Local handler fixtures are not a supervised Pilot or a live runtime test.
   - Add a **Milestone Delivery** preset (`planner`, `implementer`, `qa`, `reviewer`)
     based on `prompt_v2.template.md`.
   - Generate **proposed** runtime guardrails for review: `.claude/settings.json`

@@ -116,8 +116,13 @@ See [docs/quickstart.md](docs/quickstart.md) for a 5-minute walkthrough, or star
 covering both runtimes, the evidence loop, and M1 evaluation (superseding the legacy
 Claude-only [prompt_v1.template.md](prompt_v1.template.md)).
 
-For multi-item delivery, ask: *"Build a milestone team with the evidence loop. Propose
-the completion command, retry limits and human approval points before writing files."*
+For multi-item delivery, ask: *"Use the [Milestone Delivery preset](skills/harness/references/worker-contract.md)
+with the evidence loop. Propose the completion command, retry limits and human
+approval points before writing files."* Optionally request a
+[guardrail diff](skills/harness/references/guardrails.md) for Claude Code or VS Code
+Copilot. Only the owner applies settings. The initial shell policy permits only
+Git status and diff summaries through to normal permission checks.
+
 The [bundled evidence helper](skills/harness/scripts/evolution.py) and
 [M1 evaluation runner](skills/harness/scripts/evaluation.py) use Python 3.10+ with no
 third-party packages. Run `python3 -m unittest discover -s tests -v` in this clone
