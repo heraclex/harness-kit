@@ -4,10 +4,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.0.9] - 2026-12-21
+
 - Make failure routing independent of finding order with per-attempt IDs, while
   retaining evidence-path grouping for legacy ledger events (#56).
 - Add explicit owner-approved worklist drops that preserve decision history and
   cannot make an empty plan appear complete (#57).
+- Keep dropped scope visible and prevent scope changes from bypassing the pinned
+  audit plan. This release does not enable unattended execution.
 
 ## [0.0.8] - 2026-12-21
 
