@@ -3,12 +3,16 @@
 This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.0.8] - 2026-12-21
+
 - Add the opt-in transcript-checked audit (#68) and fresh reviewer handoff (#63).
   A pinned plan, local evidence and current review are required for a clean brief.
-
 - Add the opt-in Milestone Delivery preset and worker contract (#66), plus
   proposal-only guardrails for Claude Code and the VS Code Copilot target (#67).
   Settings are never installed by the helper.
+- Validate both hook handlers and the audit with local fixtures. No live hooks
+  were enabled, no supervised project Pilot ran and no unattended runner ships.
 
 ## [0.0.7] - 2026-12-20
 
