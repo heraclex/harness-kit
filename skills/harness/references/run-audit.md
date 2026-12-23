@@ -33,6 +33,21 @@ For each digest use lowercase SHA-256 over the original bytes, e.g.
 with the owner **outside the mutable packet**. Do not recalculate the approved
 pin at close. An amendment needs a newly approved snapshot.
 
+For new audited runs, after `plan` and **before the first start**, have the lead run:
+
+```sh
+python3 scripts/evolution.py preflight --plan-sha256 "$APPROVED_PIN"
+python3 scripts/evolution.py start A --role implementer -- python3 scripts/verify.py
+```
+
+Preflight validates the frozen worklist, dependencies, gate hashes and output paths
+without running a gate. It appends the pin on success. Keep editable outputs out of
+`gate_files`. Outputs need not exist yet. Check that each gate can run with only
+its declared prerequisites and that `files` covers the intended edits: static
+preflight cannot infer dependencies inside tests. A later snapshot requires
+`preflight --plan-sha256 "$NEW_APPROVED_PIN" --decision "owner approved ..."`
+and cannot change a started command. Do not retrofit an in-flight legacy run.
+
 ## 2. Collect a local export
 
 For Claude Code use the approved project's conversation and tool results. For
@@ -54,6 +69,10 @@ per line, including a final newline. Example with one decision and one file:
 {"source":"s1:turn7","kind":"approval","gate":"owner","decision":"ship","revision":"HEAD_REVISION"}
 ```
 
+Before `finish`, save the report below for the current revision using the actual
+QA run and inspection sources. After preflight, `start` requires `--role` and the
+approved command. Both `start` and `finish` recheck the pin and protected inputs.
+An incorrect link or missing or malformed report stops `finish` before execution.
 Use `finish A --evidence _workspace/audit/reports/A.json -- python3 scripts/verify.py`
 with the original command. Link the gate report to QA and review via the source
 locators. Reverify earlier items on the final revision; retain prior reports. A
@@ -79,8 +98,10 @@ free text. The reviewer must reconcile prose, superseded rows and omissions too.
 
 ## 3. Review and close
 
-Pause writers. Independently verify a clean, final revision and use the **original**
-plan pin. The helper trusts these two caller inputs; it does not infer Git state.
+Confirm writers have stopped and, if using the [supervised clock](evolution-loop.md),
+record `session-stop` before review. Require `next.worklist_complete: true`.
+Independently verify a clean, final revision and use the last owner-approved plan
+pin. The helper trusts these two caller inputs; it does not infer Git state.
 
 ```sh
 python3 scripts/audit.py --revision "$(git rev-parse HEAD)" --plan-sha256 "$APPROVED_PIN"
@@ -101,11 +122,15 @@ Only after independent approval does the lead save the returned attestation as
 {"reviewer":"REVIEWER_ID","checked_originals":true,"revision":"HEAD_REVISION","verdict":"approve","evidence_sha256":"REVIEWED_DIGEST"}
 ```
 
-Rerun the same command. Exit 0 requires current evidence and review. The JSON
+Rerun the same command. Only exit 0 with `certification: "certified"` and
+`clean: true` establishes certification for this revision and packet. A missing
+or stale review leaves `certification: "blocked"` even after delivery. The JSON
 brief lists `landed` (certified items, not a merge), `discarded` row pointers,
 `attention`, and `decisions_waiting_on_you` with evidence, recommendation and risk.
-Any changed input invalidates the reviewed packet. Recheck `evolution.py next`;
-neither check grants permission to publish, deploy or start another milestone.
+Use `attention` for unresolved audit gaps and `status.findings` for recorded
+task failures. Any changed input invalidates the reviewed packet. `next` always
+reports `certification: "not_checked"` after preflight: it never caches sign-off.
+Neither check grants permission to publish, deploy or start another milestone.
 
 **On a gap**, stay supervised. Only the lead appends a superseding row, for example:
 

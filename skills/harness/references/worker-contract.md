@@ -25,10 +25,21 @@ providers or silently spend more.
 
 1. Recover `status` and the last verified revision. Freeze `plan`, dependencies,
    approvals and exact completion commands via the [evidence loop](evolution-loop.md).
+   For audited delivery, preflight the approved pin. Start the optional session
+   clock and record each `start --role` **before** dispatch.
 2. Planner breakdown → required owner stop → implementation → QA → planner sync →
    fresh read-only review. Recheck affected gates if the revision changes.
 3. Only the lead records decisions, failures and `finish`. Check `next`, then stop
    at the milestone boundary even when everything passed.
+
+At a handoff, pause affected work and record revision, working tree changes,
+pending questions, approval references, evidence paths, remaining budget and
+next safe action. Cancel pending duplicate requests. A sent stop message is not
+proof of a stopped worker. Confirm the old writers have stopped, then end the
+lead session. A fresh lead reconciles the handoff against the tree, `status` and
+`next`, records a decision-trail session marker and claims a new session ID
+before writes. Do not repeat a resolved approval or resume a paused item unless
+its cause has cleared. On ambiguity stay paused and return control to the owner.
 
 ## Include in each worker kickoff
 

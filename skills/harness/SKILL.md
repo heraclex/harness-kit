@@ -262,7 +262,7 @@ Include follow-up triggers (`re-run`, `update`, `revise`, `refine`, `fix part of
 
 Apply `references/evolution-loop.md` to the chosen template. Have the lead own the shared ledger and execute checks outside Workflow scripts. Wire `status` and role `brief` into dispatch, class-based `fail` routing into retries and `finish` into sign-off. Freeze scope with `plan`, gate completion on `next`, pass `--role` to `start`/`fail`, and log forks with `decisions.py`. Preserve stricter project limits. Required failures or missing evidence override any partial-success fallback.
 
-For an opt-in [end-of-run audit](references/run-audit.md), pin the worklist and gate files before dispatch. At close give a fresh read-only reviewer the project-local export and originals. Require both a clean audit and `next` before reporting completion; only the lead appends corrections.
+For an opt-in [end-of-run audit](references/run-audit.md), `preflight` the approved plan before dispatch and require the canonical QA report before each `finish`. If using the supervised clock, pass the active session ID on writes and stop it with a handoff note before transfer or review. Give a fresh read-only reviewer the local export and originals. Require both `next.worklist_complete` and a current certified audit; only the lead appends corrections.
 
 ### Phase 6: Verification & Testing
 

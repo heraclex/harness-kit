@@ -44,6 +44,17 @@ class StateTests(unittest.TestCase):
         self.assertIn(("approval", "owner-review"), [(a["kind"], a["item"]) for a in state["attention"]])
         self.assertFalse(state["next"]["milestone_complete"])
 
+    def test_delivered_audited_worklist_does_not_announce_certification(self):
+        write_ledger(self.root, [dict(PLAN, items=["a"], gates=[]),
+                                 {"op": "preflight", "plan_sha256": "a" * 64},
+                                 {"op": "start", "item": "a", "role": "builder", "check": CHECK},
+                                 {"op": "finish", "item": "a", "check": CHECK, "exit": 0,
+                                  "evidence": "_workspace/audit/reports/a.json"}])
+        state = visualizer.build_state(self.root)
+        self.assertTrue(state["next"]["worklist_complete"])
+        self.assertIsNone(state["next"]["milestone_complete"])
+        self.assertIn("audit", [a["kind"] for a in state["attention"]])
+
     def test_dropped_items_remain_visible_and_are_excluded_from_active_work(self):
         plan = dict(PLAN, items=["a", "b", "c"], gates=[], needs={"b": ["a"]})
         write_ledger(self.root, [plan,

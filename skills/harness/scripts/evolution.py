@@ -7,18 +7,76 @@ import os
 import re
 import subprocess
 import sys
+import time
 from collections import Counter
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 
 LOG = Path("_workspace/evolution.jsonl")
 ROUTES = ("fix", "challenge", "council", "escalate")
 MAX_FAILURES = 8
 BRIEF_LIMIT = 5
 OPS = ("start", "finish", "fail", "pause", "resume", "lesson", "promote", "plan", "approve",
-       "drop")
+       "drop", "preflight", "session-start", "session-stop")
 ITEM_ID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 SLUG = r"[a-z][a-z0-9-]{0,63}"
+
+
+def report_path(item: str) -> str:
+    return f"_workspace/audit/reports/{item}.json"
+
+
+def now_ms() -> int:
+    return time.time_ns() // 1_000_000
+
+
+@dataclass
+class SessionClock:
+    budget_ms: int
+    owner: str | None = None
+    seen: set[str] = field(default_factory=set)
+    handoff: str = ""
+    used_ms: int = 0
+    last_ms: int = 0
+
+    def elapsed(self, at: int | None) -> int:
+        if type(at) is not int or at < self.last_ms:
+            raise ValueError("missing session timestamp or clock moved backwards")
+        return self.used_ms + (at - self.last_ms if self.owner else 0)
+
+    def report(self, at: int) -> dict:
+        used = self.elapsed(at)
+        return {"owner": self.owner, "handoff": self.handoff,
+                "budget_seconds": self.budget_ms // 1000, "active_seconds": used / 1000,
+                "remaining_seconds": max(0, self.budget_ms - used) / 1000, "cost": None}
+
+    def check(self, event: dict) -> None:
+        session = event.get("session")
+        if event["op"] == "session-start":
+            if self.owner:
+                raise ValueError(f"session already active: {self.owner}")
+            if session in self.seen:
+                raise ValueError("session ID already used")
+        elif not self.owner or session != self.owner:
+            raise ValueError("supply the active session with --session before the command")
+        if self.elapsed(event.get("at_ms")) >= self.budget_ms and event["op"] != "session-stop":
+            raise ValueError("active time budget exhausted; stop the session and consult the owner")
+
+    def checkpoint(self, event: dict) -> None:
+        self.used_ms = self.elapsed(event["at_ms"])
+        self.last_ms = event["at_ms"]
+        if event["op"] == "session-start":
+            self.owner = event["session"]
+            self.seen.add(event["session"])
+        elif event["op"] == "session-stop":
+            self.owner = None
+            self.handoff = event["note"]
 
 
 @dataclass
@@ -104,7 +162,9 @@ class Ledger:
         self.lessons: dict[tuple[str, str], dict] = {}
         self.gates: Counter[str] = Counter()
         self.plan: dict | None = None
-        self.failures: list[tuple[str, str, str]] = []
+        self.audit_pin: str | None = None
+        self.clock: SessionClock | None = None
+        self.findings: list[dict] = []
 
     def role_report(self) -> dict:
         roles: dict[str, dict] = {}
@@ -120,7 +180,8 @@ class Ledger:
                 if item.action == "done":
                     stats["finished"] += 1
                     stats["first_pass"] += not item.failures
-        for role, category, gate in self.failures:
+        for finding in self.findings:
+            role, category, gate = finding["role"], finding["class"], finding["gate"]
             if role:
                 stats = entry(role)
                 stats["failures"] += 1
@@ -146,18 +207,16 @@ class Ledger:
             "classes": {key: asdict(value) for key, value in self.classes.items()},
             "candidates": [key for key, p in self.classes.items() if p.state in ("repeated", "regressed")],
             "roles": self.role_report(),
-            "unattributed": sum(not role for role, _, _ in self.failures),
+            "findings": [dict(finding) for finding in self.findings],
+            "unattributed": sum(not finding["role"] for finding in self.findings),
             "briefs": self.brief_report(),
         }
+        if self.audit_pin:
+            report["audit_plan_sha256"] = self.audit_pin
+        if self.clock:
+            report["session"] = self.clock.report(now_ms())
         if self.plan is not None:
-            report["plan"] = {
-                "items": list(self.plan["items"]),
-                "gates": list(self.plan["gates"]),
-                "needs": {key: list(deps) for key, deps in self.plan["needs"].items()},
-                "base": self.plan["base"],
-                "approved": dict(self.plan["approved"]),
-                "dropped": dict(self.plan["dropped"]),
-            }
+            report["plan"] = deepcopy(self.plan)
         return report
 
     def unmet(self, key: str) -> list[str]:
@@ -171,7 +230,7 @@ class Ledger:
         return [dep for dep in plan["needs"].get(key, []) if not met(dep)]
 
     def next_report(self) -> dict:
-        """Summarize the frozen worklist; pure, so read-only viewers can reuse it."""
+        """Summarize the frozen worklist without writing or dispatching."""
         if self.plan is None:
             raise ValueError("no plan: record the worklist with plan first")
         runnable, in_progress, paused, escalated = [], [], [], []
@@ -196,7 +255,8 @@ class Ledger:
                 in_progress.append({"item": key, "action": item.action})
         pending = [gate for gate in self.plan["gates"] if gate not in self.plan["approved"]]
         suggestion = in_progress[0]["item"] if in_progress else (runnable[0] if runnable else None)
-        return {
+        complete = bool(active) and verified == len(active) and not pending
+        report = {
             "planned": len(active),
             "total_planned": len(self.plan["items"]),
             "verified": verified,
@@ -207,9 +267,18 @@ class Ledger:
             "pending_approvals": pending,
             "paused": paused,
             "escalated": escalated,
-            "milestone_complete": bool(active) and verified == len(active) and not pending,
+            "worklist_complete": complete,
+            "milestone_complete": None if self.audit_pin and complete else complete,
             "next": suggestion,
         }
+        if self.audit_pin:
+            report["certification"] = "not_checked"
+        if self.clock:
+            session = self.clock.report(now_ms())
+            report["session"] = session
+            if not session["owner"] or not session["remaining_seconds"]:
+                report["next"] = None
+        return report
 
     def apply_plan(self, event: dict) -> dict:
         items, gates = event.get("items"), event.get("gates", [])
@@ -270,7 +339,7 @@ class Ledger:
         self.plan = {"items": all_items, "gates": all_gates, "needs": merged,
                      "base": old["base"], "approved": approved,
                      "dropped": dict(old["dropped"])}
-        return self.status()["plan"]
+        return deepcopy(self.plan)
 
     def boundary(self, category: str) -> Pattern:
         if category not in self.classes:
@@ -287,6 +356,8 @@ class Ledger:
             raise ValueError(f"cannot finish: {item.report()['action']}")
         if event["check"] != item.check:
             raise ValueError("completion command changed since start")
+        if self.audit_pin and event["evidence"] != report_path(event["item"]):
+            raise ValueError(f"audited finish requires --evidence {report_path(event['item'])}")
 
     def apply(self, event: dict) -> dict:
         """Reduce a recorded event; never execute commands read from the ledger."""
@@ -296,8 +367,41 @@ class Ledger:
         if op not in OPS:
             raise ValueError(f"unknown operation: {op}")
         validate(event)
+        if self.clock:
+            self.clock.check(event)
+            if op == "session-start" and event.get("budget_seconds") is not None:
+                raise ValueError("session budget is frozen")
+        elif op == "session-start":
+            if not self.plan or self.items:
+                raise ValueError("start the clock after plan and before the first item")
+            budget = event.get("budget_seconds")
+            if type(budget) is not int or budget <= 0:
+                raise ValueError("first session requires positive --budget-seconds")
+            clock = SessionClock(budget * 1000)
+            clock.check(event)
+            self.clock = clock
+        elif "session" in event or op == "session-stop":
+            raise ValueError("no active session")
+        if op in ("session-start", "session-stop"):
+            assert self.clock is not None
+            self.clock.checkpoint(event)
+            return self.clock.report(event["at_ms"])
+        result = self.apply_work(event)
+        if self.clock:
+            self.clock.checkpoint(event)
+        return result
+
+    def apply_work(self, event: dict) -> dict:
+        op = event["op"]
         if op == "plan":
             return self.apply_plan(event)
+        if op == "preflight":
+            if not self.plan or (self.items and not self.audit_pin):
+                raise ValueError("opt in after plan and before the first start")
+            if self.audit_pin and not is_text(event.get("decision")):
+                raise ValueError("re-pinning requires an owner --decision")
+            self.audit_pin = event["plan_sha256"]
+            return {"audit_plan_sha256": self.audit_pin}
         if op == "approve":
             gate = event["gate"]
             if self.plan is None:
@@ -309,7 +413,7 @@ class Ledger:
             if not (isinstance(event["decision"], str) and event["decision"].strip()):
                 raise ValueError("approve requires --decision")
             self.plan["approved"][gate] = event["decision"]
-            return self.status()["plan"]
+            return deepcopy(self.plan)
         if op == "drop":
             if self.plan is None:
                 raise ValueError("no plan: only planned items can be dropped")
@@ -352,6 +456,8 @@ class Ledger:
 
         key = event["item"]
         if op == "start":
+            if self.audit_pin and not event.get("role"):
+                raise ValueError("audited start requires a producer --role")
             if key in self.items:
                 raise ValueError("already started: inspect status instead")
             if self.plan is not None:
@@ -386,7 +492,11 @@ class Ledger:
             category = event["category"]
             item.fail(category, event["evidence"], event.get("attempt"))
             self.gates[event["gate"]] += 1
-            self.failures.append((event.get("role") or item.role, category, event["gate"]))
+            self.findings.append({
+                "item": key, "role": event.get("role") or item.role or None, "gate": event["gate"],
+                "class": category, "attempt": event.get("attempt"), "evidence": event["evidence"],
+                "route": item.failure_rounds[item.current_round][category],
+            })
             self.classes.setdefault(category, Pattern()).observe(key)
         elif op == "finish":
             self.check_finish(event)
@@ -423,6 +533,9 @@ def is_slug(value) -> bool:
 
 
 FIELDS = {
+    "session-start": {"session": is_slug},
+    "session-stop": {"session": is_slug, "note": is_text},
+    "preflight": {"plan_sha256": lambda v: is_text(v) and re.fullmatch("[0-9a-f]{64}", v)},
     "start": {"item": is_text, "check": "check"},
     "finish": {"item": is_text, "check": "check", "evidence": is_text,
                "exit": lambda v: isinstance(v, int) and not isinstance(v, bool)},
@@ -491,7 +604,10 @@ def find_cycle(items: list[str], needs: dict[str, list[str]]) -> list[str]:
 
 def parse_args(argv: list[str]) -> dict:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--session", help="active lead session ID for a clocked worklist")
     commands = parser.add_subparsers(dest="op", required=True)
+    commands.add_parser("session-start").add_argument("--budget-seconds", type=int)
+    commands.add_parser("session-stop").add_argument("--note", required=True)
     commands.add_parser("status")
     commands.add_parser("next")
     plan = commands.add_parser("plan")
@@ -501,6 +617,9 @@ def parse_args(argv: list[str]) -> dict:
     plan.add_argument("--base")
     plan.add_argument("--amend", action="store_true")
     plan.add_argument("--decision")
+    preflight = commands.add_parser("preflight", help="opt into the owner-pinned audit before dispatch")
+    preflight.add_argument("--plan-sha256", required=True)
+    preflight.add_argument("--decision")
     approve = commands.add_parser("approve")
     approve.add_argument("gate")
     approve.add_argument("--decision", required=True)
@@ -540,17 +659,19 @@ def parse_args(argv: list[str]) -> dict:
     split = argv.index("--") if "--" in argv else len(argv)
     event = vars(parser.parse_args(argv[:split]))
     for name, value in event.items():
-        if value is None or isinstance(value, bool):
+        if value is None or isinstance(value, int):
             continue
         for text in value if isinstance(value, list) else [value]:
             if not text.strip():
                 parser.error(f"{name} cannot be blank")
-            if name in ("category", "gate", "gates", "role") and not re.fullmatch(SLUG, text):
+            if name in ("category", "gate", "gates", "role", "session") and not re.fullmatch(SLUG, text):
                 parser.error(f"use a stable lowercase slug for {name}")
             if name == "items" and not re.fullmatch(ITEM_ID, text):
                 parser.error(f"invalid item id: {text}")
             if name == "attempt" and not re.fullmatch(ITEM_ID, text):
                 parser.error(f"invalid attempt id: {text}")
+    if event["session"] is None:
+        del event["session"]
     if event["op"] in ("start", "fail") and event["role"] is None:
         del event["role"]
     if event["op"] == "fail" and event["attempt"] is None:
@@ -640,6 +761,25 @@ def git_head() -> str | None:
     return head.stdout.strip() or None
 
 
+def check_audited_event(ledger: Ledger, event: dict, pin: str) -> None:
+    # The standalone ledger does not need the audit helpers until the lead opts in.
+    sys.dont_write_bytecode = True
+    try:
+        from audit import Audit
+    except ImportError as exc:
+        raise ValueError("install matching audit.py and decisions.py alongside evolution.py") from exc
+    audit = Audit("")
+    plan = audit.check_plan(pin, ledger, strict=True)
+    if event["op"] == "preflight":
+        return
+    key = event["item"]
+    spec = plan["items"].get(key)
+    if not spec or spec["check"] != event["check"]:
+        raise ValueError(f"{key}: command differs from the approved plan")
+    if event["op"] == "finish":
+        audit.read_report(key, spec)
+
+
 def execute(ledger: Ledger, event: dict) -> dict | list:
     op = event["op"]
     if op == "status":
@@ -652,8 +792,19 @@ def execute(ledger: Ledger, event: dict) -> dict | list:
         rules = [entry for entry in reversed(ledger.lessons.values()) if entry["role"] == event["role"]]
         return rules[:BRIEF_LIMIT]
 
+    if ledger.clock or op == "session-start":
+        event["at_ms"] = now_ms()
+    if ledger.clock:
+        ledger.clock.check(event)
+    elif "session" in event and op != "session-start":
+        raise ValueError("no active session")
+
     failure = None
-    if op == "promote":
+    if op == "preflight":
+        check_audited_event(ledger, event, event["plan_sha256"])
+    elif op == "start" and ledger.audit_pin:
+        check_audited_event(ledger, event, ledger.audit_pin)
+    elif op == "promote":
         ledger.boundary(event["category"])
         prove_enforcer(event)
     elif op == "fail" and "role" not in event:
@@ -662,11 +813,16 @@ def execute(ledger: Ledger, event: dict) -> dict | list:
             event["role"] = owner.role
     elif op == "finish":
         ledger.check_finish(event)
+        if ledger.audit_pin:
+            check_audited_event(ledger, event, ledger.audit_pin)
         green = run_check(event["check"], Path.cwd())
         event["exit"] = green.returncode
         if green.returncode:
             failure = f"check exited {green.returncode}\n{green.stdout}"
 
+    if ledger.clock and op in ("finish", "promote"):
+        # A long check can cross the deadline. Do not accept a late result.
+        event["at_ms"] = now_ms()
     result = ledger.apply(event)
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open("a", encoding="utf-8") as stream:
@@ -678,11 +834,25 @@ def execute(ledger: Ledger, event: dict) -> dict | list:
     return result
 
 
+def run(request: dict) -> dict | list:
+    history = Ledger()
+    if request["op"] in ("status", "next", "brief"):
+        history.load()
+        return execute(history, request)
+    # A clock requires an existing plan. Serialize the entire read/check/append cycle.
+    if fcntl and LOG.exists():
+        with LOG.open("r+") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            history.load()
+            return execute(history, request)
+    history.load()
+    if history.clock or request["op"] == "session-start":
+        raise ValueError("clocked sessions require an existing plan and POSIX file locking")
+    return execute(history, request)
+
+
 if __name__ == "__main__":
     try:
-        request = parse_args(sys.argv[1:])
-        history = Ledger()
-        history.load()
-        print(json.dumps(execute(history, request)))
+        print(json.dumps(run(parse_args(sys.argv[1:]))))
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         sys.exit(f"evolution: {error}")

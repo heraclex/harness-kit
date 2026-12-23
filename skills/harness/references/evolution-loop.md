@@ -30,8 +30,9 @@ must start the next session. Never install hooks, grant permissions or relax a s
 Before the first `start`, freeze the approved scope. Items already started must be
 included. Item IDs are `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`; gate IDs are lowercase slugs.
 If the owner requests a [transcript-checked audit](run-audit.md), also pin its
-plan fingerprint now. Use that guide's report paths, evidence pointers and typed
-decision outcomes instead of the free-form examples below.
+plan fingerprint now. After `plan`, run `preflight --plan-sha256 "$APPROVED_PIN"`
+before starting any item. Use that guide's required `start --role`, report paths,
+evidence pointers and typed decision outcomes instead of the free-form examples below.
 
 ```sh
 python3 scripts/evolution.py plan M1-7 M1-8 --gate release-ok --needs M1-8=M1-7,release-ok
@@ -54,11 +55,44 @@ python3 scripts/evolution.py plan M1-7 M1-8 --gate release-ok --needs M1-8=M1-7,
   already-approved gates are refused.
 - `next` is read-only. It reports `runnable`, `blocked` (item to unmet deps),
   `pending_approvals`, `paused`, `escalated`, a suggested `next` item and
-  `dropped` alongside `milestone_complete`. That flag is `true` only when at least
-  one item remains active, every active item is verified and every declared gate is
-  approved. Never declare the run done from prose or an empty in-progress list.
+  `dropped`. `worklist_complete` requires at least one active item, every active
+  item verified and every declared gate approved. Without preflight,
+  `milestone_complete` keeps that same meaning. After preflight it is `false`
+  until delivery, then `null`: `next` and the viewer do not check certification.
+  Require a fresh [closing audit](run-audit.md), not a cached result.
   Ledgers without a plan behave as before; an older helper stops with an upgrade
   message on `plan`/`approve`/`drop` events.
+
+## Optional supervised clock and handoff
+
+On POSIX hosts with file locking, opt in after `plan` (and any preflight), before
+the first item. Use a unique lowercase slug for each lead session. Supply
+`--session ID` **before** every ledger write, including `approve`, `pause` and
+`finish`. Read commands need no ID.
+
+```sh
+python3 scripts/evolution.py --session first session-start --budget-seconds 3600
+python3 scripts/evolution.py --session first start M1-7 --role builder -- python3 scripts/verify.py
+python3 scripts/evolution.py --session first pause M1-7 --reason "waiting for owner"
+python3 scripts/evolution.py --session first session-stop --note "M1-7 paused; see _workspace/handoff-7.txt"
+python3 scripts/evolution.py status
+python3 scripts/evolution.py --session second session-start
+```
+
+The first session freezes the active budget. `status.session` and `next.session`
+report the owner, last handoff, active and remaining seconds. Cost is `null`
+(unknown). An open interval counts until `session-stop`, even across a crash.
+An item pause does not stop the clock. Stop the session before a long approval
+wait and before final review. No new work is suggested between sessions or at
+exhaustion. After exhaustion only the active session can record its stop; never
+reset the clock by starting a new session. A check that returns too late cannot
+close an item. This is accounting, not a process supervisor or billing limit.
+
+The ID guards ledger writes, not identity, worker files or the decision trail.
+Stop and confirm all previous writers are inactive before recording the handoff.
+If a lead disappears, obtain owner confirmation before using its ID to record a
+stop; retain the elapsed interval and never silently take over. On hosts without
+locking use the manual single-lead protocol and record timing separately.
 
 ## Step 0: start or recover
 
@@ -105,7 +139,11 @@ attempt produces multiple reports or a report path may be reused.
 
 `--gate` is the detector that caught the defect; `--role` is the producer that caused
 it (default: the item's `start --role`). Without a role, the failure counts as
-`unattributed`. `status.roles` gives each role's failures by class, `caught_by` gate
+`unattributed`. `status.findings` keeps one entry per recorded failure, even
+after a successful retry: item, producer `role`, detector `gate`, `class`, explicit
+`attempt`, evidence and the route for that class. Missing roles and attempt IDs
+are `null`. Follow the item's current `action`, not a historical finding's route.
+`status.roles` gives each role's failures by class, `caught_by` gate
 counts, items owned, finished and first-pass finishes. `status.briefs` shows each
 role's active rules and the `dropped` rule keys beyond the five-rule limit: review
 them and promote or retire, so lessons never disappear silently.
@@ -141,8 +179,8 @@ The helper checks nonblank evidence and executes the exact argv (no shell, 600 s
 timeout); reviewers verify the evidence and that the gate itself was not weakened.
 A nonzero exit leaves `classify`: use `fail` before retrying. A launch error or
 timeout is not success; pause and investigate. Continue only with authorized items.
-The run is complete only when every planned item is verified and required approvals
-are present, never merely because the current list of started items is empty.
+Check `next.worklist_complete` and any required audit, never just an empty list of
+started items.
 
 ## Decision trail
 

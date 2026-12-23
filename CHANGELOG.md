@@ -4,6 +4,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Preflight owner-pinned audit plans before dispatch and require attributed starts
+  and canonical QA reports for audited completions (#80).
+- Add optional supervised lead handoffs and a persistent active-time budget on
+  POSIX hosts. No automatic dispatch or process control (#81).
+- Separate worklist delivery from independent certification and expose structured
+  failure findings. Preflight-enabled `next` returns `milestone_complete: null`
+  on delivery; use the current audit for certification. Existing unaudited
+  worklists retain their completion behavior (#78).
+
 ## [0.0.9] - 2026-12-21
 
 - Make failure routing independent of finding order with per-attempt IDs, while

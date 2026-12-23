@@ -70,6 +70,7 @@ Pilot data.
 | **v0.0.7** | Prove on real data | **M1b**, `verify-<app>` template, fixes found in the Pilot | Weakened control loses on real fixtures | #14, #15 |
 | **v0.0.8** | Safe autonomy | **M2b** reviewed guardrails and worker contract; **M3b** transcript-checked audit | Both hook handlers reject seeded commands in local tests; seeded audit failures are caught | [milestone](https://github.com/heraclex/harness-kit/milestone/5), #69, #70 |
 | **v0.0.9** | Stabilization | Order-independent retry routing and owner-approved scope drops | Both failure orders preserve the strongest route; dropped scope stays visible, dependent-safe, and cannot produce an empty successful worklist | [milestone](https://github.com/heraclex/harness-kit/milestone/6), #73, #75 |
+| **v0.0.10** | Pilot Hardening | Preflight, report links, producer roles, supervised handoffs, active time, certification and findings | Reproduce Pilot gaps on local fixtures; reject stale writers, exhausted budgets and unsupported claims; pass a complete reviewed fixture | [milestone](https://github.com/heraclex/harness-kit/milestone/7), #77 |
 | **v0.1.0** | Self-driving, one epic | **M2c** wake-up runner, observation mode first | Unattended single-epic pilot passes the M3b audit | new |
 | **v0.2.0** | Learn | **M4a**, **M4b**, **M1c** | Mining deduplicates; a seeded skill regression fails worktree probes | new |
 | **v0.3.0** | Program | **M2d** multi-epic runner | One real multi-epic run, each epic merged through its own PR | new |
@@ -115,6 +116,25 @@ v0.0.5 now or hold it until v0.0.6.
 ### Pilot: establish the baseline
 
 Earn trust on one real supervised milestone before enabling any wake-up.
+
+**Supervised results on v0.0.9.** A two-item CLI passed 11 checks and a clean
+independent audit. The longer web project passed 12/12 checks (10 first-pass
+finishes) but stopped at the owner's request before final review or audit.
+Neither run establishes unattended readiness. Keep the original runs closed.
+
+| Finding from the longer Pilot | Supervised response |
+|---|---|
+| Some checks required unfinished work; outputs and protected inputs conflicted. | Preflight the snapshot and manually check gate prerequisites. |
+| Eight finishes used prose; earlier reports covered earlier revisions. | Require canonical links at finish and reverify on the final revision. |
+| Producer roles were missing. | Require attributed starts; keep the detecting gate separate. |
+| A duplicate approval stalled a handoff; the second planned transfer did not happen. | Confirm prior writers stopped and reconcile the handoff before claiming a fresh ID. |
+| Active time and cost were unknown. | Carry the active allowance across sessions; do not infer cost. |
+| A complete ledger could not establish certification. | Require a current transcript-backed audit and independent review. |
+| Concurrent write loss and a documentation mismatch were fixed; final status alone lost the details. | Preserve per-failure findings and report open audit gaps separately. |
+
+Before M2c, run a **new** supervised milestone with two real fresh-session
+handoffs, measured active time, recovery evidence and independent certification.
+Separate CLI processes and simulated reviewer fixtures do not meet that gate.
 
 - [ ] Run one small milestone (for example, dogfooding harness-kit or a small target
   project) with a human starting each session. Freeze the worklist with M2a `plan`,
@@ -205,8 +225,9 @@ Earn trust on one real supervised milestone before enabling any wake-up.
     Like `resume`, it records an attestation, not an identity check. Unknown gate
     IDs are refused.
   - Add `next` to return runnable and blocked items, pending approvals and recorded
-    scope drops. `milestone_complete: true` requires at least one active item, every
-    active item verified and every declared approval gate cleared.
+    scope drops. `worklist_complete: true` requires at least one active item, every
+    active item verified and every declared approval gate cleared. This remains
+    `milestone_complete` for unaudited work; preflight runs also require M3b.
   - Add optional `fail --role <slug>` (producer) alongside `--gate` (detector).
     `status` reports per-role failures, first-pass rate and which gate caught each
     defect.
