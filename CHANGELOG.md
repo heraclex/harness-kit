@@ -4,6 +4,26 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add `mining.py history` (M4a): replay the ledger, git reverts and owner-exported
+  observations into candidates grouped by class and role. Retries of one item
+  count once, replays add nothing, one-offs wait in `pending.json` for a later
+  occurrence instead of becoming candidates, evidence is redacted with
+  commit hashes removed, escapes after a lesson or promotion skip ahead on the
+  enforcement ladder, and `--baseline` compares per-role failure rates (#95).
+- Add `mining.py table [--check FILE]` to print the rule <-> enforcer table and
+  flag a stale copy or a recurring class enforced only by prose (#95).
+- Add opt-in transcript mining (M4b): `transcripts --opt-in` reads this
+  project's Claude Code or Copilot CLI logs (skipping files whose recorded
+  working directory is missing or elsewhere) as untrusted data for corrections,
+  owner-supplied commands, skipped checks and missed skill triggers; `triage`
+  keeps only cited, durable, routable proposals and sends checkable ones to the
+  enforcer backlog (#96).
+- Add worktree evaluations for tool-using tasks (M1c, `worktree_eval.py`): one
+  real agent per arm in its own git worktree, organic prompts, negative controls
+  for over-triggering, deterministic probes first, calibrated skill-use markers,
+  rejection of pairs that read git history or sibling paths, and no agent or
+  probe process left running after a timeout or Ctrl-C (#97).
+
 ## [0.1.0] - 2026-12-23
 
 - Add the opt-in M2c wake-up runner (`runner.py`): observation mode by default,

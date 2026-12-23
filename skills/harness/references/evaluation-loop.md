@@ -139,3 +139,61 @@ it never approves deployment. Preview, `pending` handoffs and `accept` exit 0;
 only `benchmark.json` contains a final decision. All other live
 outcomes exit nonzero. Missing final report means incomplete, even if a partial
 packet exists. Preserve it and start a new run only with fresh approval.
+
+## 4. Tool-using tasks: worktree evaluations (M1c)
+
+Text comparisons cannot show whether an edited skill still works when an agent
+uses tools. [worktree_eval.py](../scripts/worktree_eval.py) runs a real agent per
+arm in its own detached git worktree outside the project, at the same base
+revision, with only the skill directory replaced by the `current` or `candidate`
+snapshot. Keep it in project `scripts/` next to `visualizer.py`, `evolution.py`
+and `decisions.py`. Requires a POSIX host, git and Python 3.10+.
+
+Keep the suite, snapshots and probe scripts under the ignored `_workspace/`; the
+script refuses tracked suite files because every worktree would contain them.
+
+```json
+{"skill": ".github/skills/notes", "current": "current", "candidate": "candidate",
+ "launcher": ["copilot", "-p", "{prompt}", "--model", "MODEL_ID", "--output-format", "json",
+              "--allow-tool", "write", "--no-ask-user"],
+ "markers": ["\"toolName\":\"skill\",\"arguments\":{\"skill\":\"notes\"}"],
+ "tasks": [
+   {"id": "notes", "prompt": "Add release notes for the new export flag",
+    "probes": [["python3", "{probes}/check_notes.py"]], "uses_skill": true},
+   {"id": "typo", "prompt": "Fix the typo in the README",
+    "probes": [["python3", "{probes}/check_readme.py"]], "uses_skill": false}],
+ "trials": 1, "min_net_wins": 0, "timeout": 600}
+```
+
+- `launcher` is the exact approved agent command with `{prompt}` once. Choose a
+  JSON or verbose output mode so the transcript shows file reads and commands.
+  `base` defaults to `HEAD`.
+- `markers` are transcript strings that appear only when the agent actually uses
+  the skill. Calibrate them on one run per launcher: a bare `<name>/SKILL.md` is
+  not enough when the launcher lists every loaded skill's path at startup (Copilot
+  CLI's `session.skills_loaded` does). For Copilot CLI JSON output, match the
+  `skill` tool call as above; for Claude Code stream JSON, match its `Skill` tool
+  call or a read of the skill file.
+- Prompts must read like real requests: evaluation words such as *candidate*,
+  *probe* or *benchmark* are refused. Include at least one task that should use
+  the skill and one negative control that should not.
+- Probes are argv lists run in the finished worktree; `{probes}` is the suite
+  directory. Each must exit 0 for the arm to pass. Using the skill on a negative
+  control counts as a failure (over-triggering).
+
+```sh
+python3 scripts/worktree_eval.py _workspace/suite/suite.json                          # preview; writes nothing
+python3 scripts/worktree_eval.py _workspace/suite/suite.json --live --max-runs 4
+```
+
+Arm order is randomized. Each arm's worktree is removed after its probes, and
+transcripts and `report.json` are written to `_workspace/evaluations/wt-<id>/`.
+A pair is rejected as evidence when an arm names a sibling worktree or the project
+or evaluation paths, reads git history, times out or exits nonzero, or when a
+skill task's treatment never read the skill. Any candidate failure in a valid
+pair rejects the change. Rejected pairs, missed targets and an unchanged control
+are inconclusive. Only `accept` exits 0, and it means owner review, not
+deployment. The report also records over-triggered arms and transcript size
+(`candidate_to_current`) as a verbosity signal. Before trusting a suite, run a
+deliberately broken copy of the skill as the candidate and confirm that the probes
+reject it.

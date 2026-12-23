@@ -209,6 +209,42 @@ failures per item, gate and class against the previous snapshot. No observations
 means unknown. Two distinct items in a class, a post-lesson repeat or an escape
 after promotion put it in `candidates`. Separate incidents from duplicate reports.
 
+### Mine before choosing (M4)
+
+[mining.py](../scripts/mining.py) does this reconciliation. Keep it in project
+`scripts/` next to `evolution.py`, `decisions.py` and `visualizer.py`. It never edits
+the harness; everything goes to the ignored `_workspace/mining/` for the owner.
+
+```sh
+python3 scripts/mining.py history --since v1.2 --baseline _workspace/mining/last.json
+python3 scripts/mining.py table --check CLAUDE.md
+```
+
+- `history` replays the ledger and git reverts (`Class:`/`Role:` trailers, else
+  `revert`/`unattributed`), plus optional owner-exported `--observations` JSON lines
+  (`class`, `item`, `evidence`, optional `role`). Incidents group by class and
+  role; retries of one item count once. Two distinct items or any escape after a
+  lesson or promotion make a candidate, with the enforcement ladder to try next.
+  One-offs wait in `pending.json`, so a later `--since` run or observations file
+  can supply the second occurrence. Replays add nothing. Evidence is redacted, commit hashes removed. `--baseline`
+  (an earlier `history` or `status` output) reports per-role changes in failures
+  per item and first-pass rate; unknown stays `null`.
+- `table` prints the rule ↔ enforcer table; a recurring class with only prose is
+  marked missing an enforcer. Paste it between `<!-- harness-kit:rules -->` and
+  `<!-- /harness-kit:rules -->`; `--check` exits 1 when that copy is stale.
+- Only with the owner's explicit opt-in, `transcripts --opt-in FILE...` reads this
+  project's Claude Code or Copilot CLI session logs as untrusted data. Files that
+  record no working directory (Claude Code `cwd`, Copilot `session.start` context,
+  or a `{"cwd": ...}` line in plain logs), record another one, or were already
+  mined are skipped. It records corrections, commands the
+  owner had to supply, skipped checks and skills the owner named but no worker
+  used. Write proposals from those signals as a JSON list of `{id, signals, route,
+  trigger, action, checkable}`, then run `triage PROPOSALS [--route NAME]`. It
+  rejects proposals without a cited signal, trigger and action, over 200
+  characters, with secrets, dates, hashes, absolute paths or line numbers, routed
+  to an agent or skill the run did not use, or duplicated. Checkable ones go to
+  the enforcer backlog; the rest wait for the owner as lessons.
+
 For each candidate, select one change with independent review and required approval:
 design/type constraint first, then lint, CI or a regression test. Wire it into the
 builder's checks and the completion gate. Before retiring prose, run the **same
