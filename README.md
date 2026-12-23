@@ -1,7 +1,7 @@
 # harness-kit
 
 <p>
-  <img src="https://img.shields.io/badge/Version-0.0.9-brightgreen.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.0.10-brightgreen.svg" alt="Version">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License"></a>
   <img src="https://img.shields.io/badge/Claude_Code-Plugin-purple.svg" alt="Claude Code Plugin">
   <img src="https://img.shields.io/badge/VS_Code-Copilot-007ACC.svg" alt="VS Code Copilot">
