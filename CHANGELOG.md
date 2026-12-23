@@ -4,6 +4,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
 - Add the opt-in M2d multi-epic program runner (`program.py`). It is driven by an
   owner-frozen roadmap with a total active-time budget, `auto` or `human-gate`
   epics, and acceptance commands whose files are pinned as gates (#102).
