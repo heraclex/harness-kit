@@ -158,6 +158,22 @@ original records can return `certification: "certified"`.
 For app-level verification, start from the
 [verify-app template](skills/harness/references/verify-app-template.md).
 
+#### Unattended wake-ups (opt-in)
+
+After the owner approves unattended delivery of one frozen worklist, the
+[wake-up runner](skills/harness/references/wake-up-runner.md) starts fresh worker
+sessions until the worklist completes or needs the owner:
+
+```bash
+python3 scripts/runner.py observe   # report what would run; writes nothing
+python3 scripts/runner.py wake      # dispatch once "mode": "dispatch" is set in _workspace/runner.json
+python3 scripts/runner.py hold --reason "owner review"   # zero-write stop
+```
+
+It judges workers by commits and artifacts rather than printed progress, replaces
+stalled workers, never resumes paused or escalated work and never pushes or merges.
+Audited runs end with the same transcript-checked closing brief and independent review.
+
 ### Blind A/B Evaluation (M1)
 
 Before adopting a harness instruction change, preview the experiment without spending

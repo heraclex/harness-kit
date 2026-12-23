@@ -4,6 +4,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the opt-in M2c wake-up runner (`runner.py`): observation mode by default,
+  a single-lead lock, pre-dispatch reconciliation and an immediate zero-write
+  hold (#88).
+- Dispatch fresh workers per stage and judge them by commits and artifacts, not
+  printed progress; stalled, timed-out, dirty or report-less attempts become
+  recorded failures and the retry is a fresh worker (#89).
+- Preserve verdicts across clean rebases with `git patch-id`, refuse changed
+  protected gates without an owner rebaseline, and close audited runs with a
+  transcript export built from the runner journal (#90).
+
 ## [0.0.10] - 2026-12-23
 
 - Preflight owner-pinned audit plans before dispatch and require attributed starts

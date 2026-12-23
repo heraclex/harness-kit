@@ -264,6 +264,8 @@ Apply `references/evolution-loop.md` to the chosen template. Have the lead own t
 
 For an opt-in [end-of-run audit](references/run-audit.md), `preflight` the approved plan before dispatch and require the canonical QA report before each `finish`. If using the supervised clock, pass the active session ID on writes and stop it with a handoff note before transfer or review. Give a fresh read-only reviewer the local export and originals. Require both `next.worklist_complete` and a current certified audit; only the lead appends corrections.
 
+Only when the owner opts in to unattended delivery, follow `references/wake-up-runner.md`: start with `runner.py observe`, write a task brief per item, then set `"mode": "dispatch"`. The runner is the lead for its session and never resumes stopped work.
+
 ### Phase 6: Verification & Testing
 
 Follow `references/skill-testing-guide.md`:
@@ -311,6 +313,7 @@ Follow `references/skill-testing-guide.md`:
 - **Workflow script recipes & pitfalls:** `references/workflow-recipes.md`
 - **Orchestrator templates:** `references/orchestrator-template.md`
 - **Long-running feedback and evolution:** `references/evolution-loop.md`
+- **Unattended wake-up runner (opt-in):** `references/wake-up-runner.md`
 - **Skill authoring guide:** `references/skill-writing-guide.md`
 - **Skill testing & A/B evaluation guide:** `references/skill-testing-guide.md`
 - **M1 blind instruction comparisons:** `references/evaluation-loop.md`

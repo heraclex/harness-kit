@@ -2,7 +2,9 @@
 
 Use this contract for an approved, multi-item run. It adds checkpoints to the existing
 orchestrator, not another agent or a scheduler. A person or an already approved runner
-must start the next session. Never install hooks, grant permissions or relax a stop rule.
+must start the next session; for opt-in unattended wake-ups see the
+[wake-up runner](wake-up-runner.md). Never install hooks, grant permissions or relax
+a stop rule.
 
 ## Set up once
 

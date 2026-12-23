@@ -59,3 +59,5 @@ stop and return the decision to the owner; never reset a budget automatically.
 
 If requested, show the [guardrail proposal](guardrails.md) separately. Approving
 the team does not approve settings, spending, publishing or unattended execution.
+Unattended wake-ups need a separate owner opt-in through the
+[wake-up runner](wake-up-runner.md), which reuses this kickoff for each fresh worker.

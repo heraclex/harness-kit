@@ -71,7 +71,7 @@ Pilot data.
 | **v0.0.8** | Safe autonomy | **M2b** reviewed guardrails and worker contract; **M3b** transcript-checked audit | Both hook handlers reject seeded commands in local tests; seeded audit failures are caught | [milestone](https://github.com/heraclex/harness-kit/milestone/5), #69, #70 |
 | **v0.0.9** | Stabilization | Order-independent retry routing and owner-approved scope drops | Both failure orders preserve the strongest route; dropped scope stays visible, dependent-safe, and cannot produce an empty successful worklist | [milestone](https://github.com/heraclex/harness-kit/milestone/6), #73, #75 |
 | **v0.0.10** | Pilot Hardening | Preflight, report links, producer roles, supervised handoffs, active time, certification and findings | Reproduce Pilot gaps on local fixtures; reject stale writers, exhausted budgets and unsupported claims; pass a complete reviewed fixture | [milestone](https://github.com/heraclex/harness-kit/milestone/7), #77, #85 |
-| **v0.1.0** | Self-driving, one epic | **M2c** wake-up runner, observation mode first | Unattended single-epic pilot passes the M3b audit | new |
+| **v0.1.0** | Self-driving, one epic | **M2c** wake-up runner, observation mode first | Unattended single-epic pilot passes the M3b audit | [milestone](https://github.com/heraclex/harness-kit/milestone/10), #87 |
 | **v0.2.0** | Learn | **M4a**, **M4b**, **M1c** | Mining deduplicates; a seeded skill regression fails worktree probes | new |
 | **v0.3.0** | Program | **M2d** multi-epic runner | One real multi-epic run, each epic merged through its own PR | new |
 | **v0.4.0** | Live view | **M7b**, **M7c** | Concurrent trace shards merge without loss; replay reproduces state | #19, #21, #22 |
@@ -261,7 +261,11 @@ Separate CLI processes and simulated reviewer fixtures do not meet that gate.
     report, avoiding context rot.
   - **Accept when:** approved guardrails block seeded forbidden commands in tests on
     both runtimes, and declining the proposal leaves project settings unchanged.
-- [ ] **M2c — Wake-up runner and side-effect heartbeat:**
+- [x] **M2c — Wake-up runner and side-effect heartbeat** (v0.1.0, #87: #88, #89, #90):
+  - [Wake-up runner](skills/harness/references/wake-up-runner.md). Twelve local
+    tests with a scripted worker cover each acceptance case below plus an audited
+    close that certifies after review. The owner chose to build it before the
+    recommended second supervised Pilot; the release gate is a real unattended pilot.
   - Add an opt-in runner driven by `evolution.py next`. Start in observation mode:
     report what would run without dispatching. Allow one lead per worklist and
     reconcile the checkpoint and working tree before every dispatch. Use lifecycle
