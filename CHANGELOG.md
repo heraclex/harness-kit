@@ -4,6 +4,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-23
+
 - Add the opt-in M2c wake-up runner (`runner.py`): observation mode by default,
   a single-lead lock, pre-dispatch reconciliation and an immediate zero-write
   hold (#88).
