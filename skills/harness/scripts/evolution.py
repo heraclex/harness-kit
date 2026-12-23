@@ -23,9 +23,10 @@ ROUTES = ("fix", "challenge", "council", "escalate")
 MAX_FAILURES = 8
 BRIEF_LIMIT = 5
 OPS = ("start", "finish", "fail", "pause", "resume", "lesson", "promote", "plan", "approve",
-       "drop", "preflight", "session-start", "session-stop")
+       "drop", "preflight", "session-start", "session-stop", "budget")
 ITEM_ID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 SLUG = r"[a-z][a-z0-9-]{0,63}"
+PROGRAM_MODES = ("auto", "human-gate")
 
 
 def report_path(item: str) -> str:
@@ -165,6 +166,7 @@ class Ledger:
         self.audit_pin: str | None = None
         self.clock: SessionClock | None = None
         self.findings: list[dict] = []
+        self.program: dict | None = None
 
     def role_report(self) -> dict:
         roles: dict[str, dict] = {}
@@ -217,6 +219,8 @@ class Ledger:
             report["session"] = self.clock.report(now_ms())
         if self.plan is not None:
             report["plan"] = deepcopy(self.plan)
+        if self.program:
+            report["program"] = dict(self.program)
         return report
 
     def unmet(self, key: str) -> list[str]:
@@ -296,6 +300,14 @@ class Ledger:
             raise ValueError("--amend requires --decision")
         if not amend and decision is not None:
             raise ValueError("--decision is only recorded with --amend")
+        # Optional M2d metadata lives beside the plan, so audited plans compare unchanged.
+        program = {key: event[key] for key in ("program", "epic", "mode") if key in event}
+        if program and amend:
+            raise ValueError("program metadata is recorded by the first plan only")
+        if not (is_slug(program.get("program", "x"))
+                and re.fullmatch(ITEM_ID, str(program.get("epic", "x")))
+                and program.get("mode", "auto") in PROGRAM_MODES):
+            raise ValueError("malformed program metadata")
         if self.plan is None and not items:
             raise ValueError("plan at least one item")
         old = self.plan or {"items": [], "gates": [], "needs": {}, "base": base,
@@ -336,6 +348,8 @@ class Ledger:
         if cycle:
             raise ValueError(f"dependency cycle: {' -> '.join(cycle)}")
         approved = dict(old["approved"])
+        if program:
+            self.program = program
         self.plan = {"items": all_items, "gates": all_gates, "needs": merged,
                      "base": old["base"], "approved": approved,
                      "dropped": dict(old["dropped"])}
@@ -367,6 +381,13 @@ class Ledger:
         if op not in OPS:
             raise ValueError(f"unknown operation: {op}")
         validate(event)
+        if op == "budget":
+            # An owner decision, never part of a session: not checked against the old budget.
+            if not self.clock or "session" in event:
+                raise ValueError("budget changes the clock that the first session-start froze; "
+                                 "omit --session")
+            self.clock.budget_ms = event["budget_seconds"] * 1000
+            return {"budget_seconds": event["budget_seconds"], "decision": event["decision"]}
         if self.clock:
             self.clock.check(event)
             if op == "session-start" and event.get("budget_seconds") is not None:
@@ -546,6 +567,7 @@ FIELDS = {
     "lesson": {"category": is_slug, "role": is_slug, "rule": is_text},
     "promote": {"category": is_slug, "check": "check"},
     "approve": {"gate": is_slug, "decision": is_text},
+    "budget": {"budget_seconds": lambda v: type(v) is int and v > 0, "decision": is_text},
 }
 
 
@@ -608,6 +630,9 @@ def parse_args(argv: list[str]) -> dict:
     commands = parser.add_subparsers(dest="op", required=True)
     commands.add_parser("session-start").add_argument("--budget-seconds", type=int)
     commands.add_parser("session-stop").add_argument("--note", required=True)
+    budget = commands.add_parser("budget", help="owner decision: change the frozen session budget")
+    budget.add_argument("--budget-seconds", type=int, required=True)
+    budget.add_argument("--decision", required=True)
     commands.add_parser("status")
     commands.add_parser("next")
     plan = commands.add_parser("plan")
@@ -617,6 +642,9 @@ def parse_args(argv: list[str]) -> dict:
     plan.add_argument("--base")
     plan.add_argument("--amend", action="store_true")
     plan.add_argument("--decision")
+    plan.add_argument("--program", help="program slug (M2d), recorded with the first plan")
+    plan.add_argument("--epic", help="epic ID within the program")
+    plan.add_argument("--mode", choices=PROGRAM_MODES, help="epic mode within the program")
     preflight = commands.add_parser("preflight", help="opt into the owner-pinned audit before dispatch")
     preflight.add_argument("--plan-sha256", required=True)
     preflight.add_argument("--decision")
@@ -666,8 +694,10 @@ def parse_args(argv: list[str]) -> dict:
                 parser.error(f"{name} cannot be blank")
             if name in ("category", "gate", "gates", "role", "session") and not re.fullmatch(SLUG, text):
                 parser.error(f"use a stable lowercase slug for {name}")
-            if name == "items" and not re.fullmatch(ITEM_ID, text):
-                parser.error(f"invalid item id: {text}")
+            if name in ("items", "epic") and not re.fullmatch(ITEM_ID, text):
+                parser.error(f"invalid {name.rstrip('s')} id: {text}")
+            if name == "program" and not re.fullmatch(SLUG, text):
+                parser.error("use a stable lowercase slug for program")
             if name == "attempt" and not re.fullmatch(ITEM_ID, text):
                 parser.error(f"invalid attempt id: {text}")
     if event["session"] is None:
@@ -677,6 +707,9 @@ def parse_args(argv: list[str]) -> dict:
     if event["op"] == "fail" and event["attempt"] is None:
         del event["attempt"]
     if event["op"] == "plan":
+        for key in ("program", "epic", "mode"):
+            if event[key] is None:
+                del event[key]
         event["gates"] = event["gates"] or []
         needs: dict[str, list[str]] = {}
         for spec in event["needs"] or []:
@@ -792,11 +825,11 @@ def execute(ledger: Ledger, event: dict) -> dict | list:
         rules = [entry for entry in reversed(ledger.lessons.values()) if entry["role"] == event["role"]]
         return rules[:BRIEF_LIMIT]
 
-    if ledger.clock or op == "session-start":
+    if op != "budget" and (ledger.clock or op == "session-start"):
         event["at_ms"] = now_ms()
-    if ledger.clock:
+    if ledger.clock and op != "budget":
         ledger.clock.check(event)
-    elif "session" in event and op != "session-start":
+    elif "session" in event and op not in ("session-start", "budget"):
         raise ValueError("no active session")
 
     failure = None

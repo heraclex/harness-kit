@@ -5,6 +5,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -387,6 +388,21 @@ class EvolutionTests(unittest.TestCase):
         self.assertEqual((state["active_seconds"], state["remaining_seconds"]), (5.1, 0))
         with self.assertRaisesRegex(ValueError, "exhausted"):
             ledger.apply({"op": "session-start", "session": "three", "at_ms": 60000})
+
+    @unittest.skipUnless(os.name == "posix", "session ownership requires file locking")
+    def test_only_an_owner_budget_decision_reopens_an_exhausted_clock(self):
+        self.cli("plan", "A")
+        raise_budget = ("budget", "--budget-seconds", "600", "--decision", "owner raised it")
+        self.cli(*raise_budget, error="first session-start")
+        self.cli("--session", "first", "session-start", "--budget-seconds", "1")
+        time.sleep(1.1)
+        self.cli("--session", "first", "session-stop", "--note", "out of time")
+        self.cli("--session", "second", "session-start", error="exhausted")
+        self.cli("--session", "first", *raise_budget, error="omit --session")
+        self.cli("budget", "--budget-seconds", "600", error="--decision")
+        self.assertEqual(self.cli(*raise_budget)["budget_seconds"], 600)
+        self.cli("--session", "second", "session-start")
+        self.assertEqual(self.cli("status")["session"]["budget_seconds"], 600)
 
     def test_expired_or_late_check_cannot_finish(self):
         ledger = evolution.Ledger()

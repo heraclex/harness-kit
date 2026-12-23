@@ -174,6 +174,10 @@ def load_config() -> dict:
         config = {**DEFAULTS, **json.loads(CONFIG.read_text(encoding="utf-8"))}
     except (ValueError, TypeError) as exc:
         raise Stop("inconsistent", f"invalid {CONFIG}: {exc}") from exc
+    return check_config(config)
+
+
+def check_config(config: dict) -> dict:
     problems = sorted(set(config) - KEYS)
     if problems:
         raise Stop("inconsistent", f"unknown runner settings: {', '.join(problems)}")

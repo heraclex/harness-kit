@@ -175,6 +175,28 @@ It judges workers by commits and artifacts rather than printed progress, replace
 stalled workers, never resumes paused or escalated work and never pushes or merges.
 Audited runs end with the same transcript-checked closing brief and independent review.
 
+#### Multi-epic programs (opt-in)
+
+For several epics, the owner commits each epic's acceptance commands and freezes a
+roadmap. The [program runner](skills/harness/references/program-runner.md) then
+drives the wake-up runner one epic at a time:
+
+```bash
+python3 scripts/program.py freeze   # validate and pin _workspace/program/roadmap.json
+python3 scripts/program.py wake     # advance until complete, waiting or stopped
+python3 scripts/program.py status   # epics, phases and budget; writes nothing
+```
+
+For each epic, the program:
+- plans the work just in time against the merged code;
+- verifies epics `1..N`;
+- certifies the epic with the audit and an independent reviewer;
+- opens one pull request per epic.
+
+`human-gate` epics wait for the owner to merge. `auto` epics merge through the
+owner's merge command. The program never pushes the base branch, and stops at the
+budget cap or a due consolidation pass with a closing brief.
+
 ### Blind A/B Evaluation (M1)
 
 Before adopting a harness instruction change, preview the experiment without spending
@@ -271,11 +293,11 @@ your-project/
 ## Roadmap
 
 The [adoption plan](PLAN_V1.md) builds on the blind evaluation runner, frozen
-worklist, decision trail and read-only viewer. The longer supervised Pilot passed
-its checks but stopped before certification. A successful supervised rerun still
-precedes unattended execution. Automatic wake-up, evolution mining and multi-epic
-delivery remain future work; cross-model review and prompt ablation depend on
-Pilot data. Future milestones stay opt-in and off by default.
+worklist, decision trail and read-only viewer. The unattended wake-up runner
+(v0.1.0), evolution mining and worktree evaluations (v0.2.0) and the multi-epic
+program runner (v0.3.0) are released; each release states which of its gates were
+met by real runs. Cross-model review and prompt ablation depend on more Pilot
+data. Future milestones stay opt-in and off by default.
 
 ## Attribution & License
 

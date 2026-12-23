@@ -286,7 +286,10 @@ Separate CLI processes and simulated reviewer fixtures do not meet that gate.
     and no wake-up resumes paused, escalated, complete, held or inconsistent work.
     Test cancellation, lost permissions and exhausted budgets. Keep manual recovery
     available on runtimes without a supported launcher.
-- [ ] **M2d — Multi-epic program runner (A -> B; after an unattended single-epic pilot):**
+- [x] **M2d — Multi-epic program runner (A -> B; after an unattended single-epic pilot):**
+  - Implemented in v0.3.0 by [program.py](skills/harness/scripts/program.py) and
+    [program-runner.md](skills/harness/references/program-runner.md), with the
+    real pilot recorded in the v0.3.0 release notes (#101).
   - Applies to epics in the **target project**, not harness-kit's own GitHub epics.
     M2a–M2c stay focused on finishing one epic reliably.
   - Freeze a **program roadmap** above individual epic plans: epic IDs
@@ -305,6 +308,9 @@ Separate CLI processes and simulated reviewer fixtures do not meet that gate.
     integration PR, following [CONTRIBUTING.md](CONTRIBUTING.md). An optional
     `program/<name>` branch is allowed only in `auto` mode and must be rebased on
     `main` after every epic, so the program never drifts for weeks.
+    *v0.3.0: every epic merges into the base through its own PR, using merge
+    commits so landing is detectable. The optional `program/<name>` branch is not
+    implemented.*
   - **Data-triggered consolidation:** schedule a cleanup and hardening pass (M4a plus
     dead-code and contract checks) when M4 produces candidates or the first-pass
     rate drops below the Pilot baseline. Use every 3–4 epics only as a fallback.
