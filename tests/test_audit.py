@@ -89,6 +89,61 @@ class AuditTests(unittest.TestCase):
                                            "revision": "head", "verdict": "approve",
                                            "evidence_sha256": brief["evidence_sha256"]}))
 
+    def evolution(self, *args, error=None):
+        before = self.log.read_bytes()
+        result = subprocess.run([sys.executable, SCRIPTS / "evolution.py", *args], cwd=self.root,
+                                capture_output=True, text=True)
+        if error:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(error, result.stderr)
+            self.assertEqual(self.log.read_bytes(), before)
+            self.assertFalse((self.root / "executed").exists())
+            return
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_preflight_refuses_inconsistent_inputs_before_dispatch(self):
+        write_jsonl(self.log, self.history[:1])
+        plan = json.loads(self.plan.read_bytes())
+        for output, error in (("verify.py", "protected"), ("../product.txt", "project-relative")):
+            plan["items"]["A"]["files"] = [output]
+            self.plan.write_text(json.dumps(plan))
+            self.evolution("preflight", "--plan-sha256", sha(self.plan), error=error)
+        plan["items"]["A"]["files"] = ["not-created-yet.txt"]
+        plan["needs"] = {"A": ["unknown"]}
+        self.plan.write_text(json.dumps(plan))
+        self.evolution("preflight", "--plan-sha256", sha(self.plan), error="unknown dependency")
+        plan["needs"] = {}
+        self.plan.write_text(json.dumps(plan))
+        self.evolution("preflight", "--plan-sha256", self.pin, error="fingerprint")
+        self.evolution("preflight", "--plan-sha256", sha(self.plan))
+        self.gate.write_text("pass\n")
+        self.evolution("start", "A", "--role", "builder", "--", sys.executable, "verify.py",
+                       error="gate file changed")
+
+    def test_preflight_persists_and_blocks_unsupported_finish_before_execution(self):
+        write_jsonl(self.log, self.history[:1])
+        self.evolution("preflight", "--plan-sha256", self.pin)
+        check = ("--", sys.executable, "verify.py")
+        self.evolution("start", "A", *check, error="--role")
+        self.evolution("start", "A", "--role", "builder", "--", "other", error="command")
+        self.evolution("start", "A", "--role", "builder", *check)
+        self.evolution("finish", "A", "--evidence", "pinned:A-pass", *check, error="reports/A.json")
+        finish = ("finish", "A", "--evidence", "_workspace/audit/reports/A.json", *check)
+        original = self.report.read_bytes()
+        self.report.unlink()
+        self.evolution(*finish, error="missing")
+        self.report.write_text(json.dumps({**json.loads(original), "files": {}}))
+        self.evolution(*finish, error="incomplete")
+        self.report.write_bytes(original)
+        self.evolution(*finish)
+        self.assertTrue((self.root / "executed").exists())
+        (self.root / "executed").unlink()
+        self.evolution("approve", "owner", "--decision", "ship")
+        self.assertEqual(self.evolution("status")["roles"]["builder"]["finished"], 1)
+        self.sign()
+        self.audit(clean=True)
+
     def test_complete_fixture_is_read_only_and_signoff_expires_with_evidence(self):
         self.log.unlink()
 

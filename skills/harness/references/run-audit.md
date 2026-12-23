@@ -33,6 +33,21 @@ For each digest use lowercase SHA-256 over the original bytes, e.g.
 with the owner **outside the mutable packet**. Do not recalculate the approved
 pin at close. An amendment needs a newly approved snapshot.
 
+For new audited runs, after `plan` and **before the first start**, have the lead run:
+
+```sh
+python3 scripts/evolution.py preflight --plan-sha256 "$APPROVED_PIN"
+python3 scripts/evolution.py start A --role implementer -- python3 scripts/verify.py
+```
+
+Preflight validates the frozen worklist, dependencies, gate hashes and output paths
+without running a gate. It appends the pin on success. Keep editable outputs out of
+`gate_files`. Outputs need not exist yet. Check that each gate can run with only
+its declared prerequisites and that `files` covers the intended edits: static
+preflight cannot infer dependencies inside tests. A later snapshot requires
+`preflight --plan-sha256 "$NEW_APPROVED_PIN" --decision "owner approved ..."`
+and cannot change a started command. Do not retrofit an in-flight legacy run.
+
 ## 2. Collect a local export
 
 For Claude Code use the approved project's conversation and tool results. For
@@ -54,6 +69,10 @@ per line, including a final newline. Example with one decision and one file:
 {"source":"s1:turn7","kind":"approval","gate":"owner","decision":"ship","revision":"HEAD_REVISION"}
 ```
 
+Before `finish`, save the report below for the current revision using the actual
+QA run and inspection sources. After preflight, `start` requires `--role` and the
+approved command. Both `start` and `finish` recheck the pin and protected inputs.
+An incorrect link or missing or malformed report stops `finish` before execution.
 Use `finish A --evidence _workspace/audit/reports/A.json -- python3 scripts/verify.py`
 with the original command. Link the gate report to QA and review via the source
 locators. Reverify earlier items on the final revision; retain prior reports. A

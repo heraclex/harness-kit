@@ -16,9 +16,13 @@ ROUTES = ("fix", "challenge", "council", "escalate")
 MAX_FAILURES = 8
 BRIEF_LIMIT = 5
 OPS = ("start", "finish", "fail", "pause", "resume", "lesson", "promote", "plan", "approve",
-       "drop")
+       "drop", "preflight")
 ITEM_ID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 SLUG = r"[a-z][a-z0-9-]{0,63}"
+
+
+def report_path(item: str) -> str:
+    return f"_workspace/audit/reports/{item}.json"
 
 
 @dataclass
@@ -104,6 +108,7 @@ class Ledger:
         self.lessons: dict[tuple[str, str], dict] = {}
         self.gates: Counter[str] = Counter()
         self.plan: dict | None = None
+        self.audit_pin: str | None = None
         self.failures: list[tuple[str, str, str]] = []
 
     def role_report(self) -> dict:
@@ -149,6 +154,8 @@ class Ledger:
             "unattributed": sum(not role for role, _, _ in self.failures),
             "briefs": self.brief_report(),
         }
+        if self.audit_pin:
+            report["audit_plan_sha256"] = self.audit_pin
         if self.plan is not None:
             report["plan"] = {
                 "items": list(self.plan["items"]),
@@ -287,6 +294,8 @@ class Ledger:
             raise ValueError(f"cannot finish: {item.report()['action']}")
         if event["check"] != item.check:
             raise ValueError("completion command changed since start")
+        if self.audit_pin and event["evidence"] != report_path(event["item"]):
+            raise ValueError(f"audited finish requires --evidence {report_path(event['item'])}")
 
     def apply(self, event: dict) -> dict:
         """Reduce a recorded event; never execute commands read from the ledger."""
@@ -298,6 +307,13 @@ class Ledger:
         validate(event)
         if op == "plan":
             return self.apply_plan(event)
+        if op == "preflight":
+            if not self.plan or (self.items and not self.audit_pin):
+                raise ValueError("opt in after plan and before the first start")
+            if self.audit_pin and not is_text(event.get("decision")):
+                raise ValueError("re-pinning requires an owner --decision")
+            self.audit_pin = event["plan_sha256"]
+            return {"audit_plan_sha256": self.audit_pin}
         if op == "approve":
             gate = event["gate"]
             if self.plan is None:
@@ -352,6 +368,8 @@ class Ledger:
 
         key = event["item"]
         if op == "start":
+            if self.audit_pin and not event.get("role"):
+                raise ValueError("audited start requires a producer --role")
             if key in self.items:
                 raise ValueError("already started: inspect status instead")
             if self.plan is not None:
@@ -423,6 +441,7 @@ def is_slug(value) -> bool:
 
 
 FIELDS = {
+    "preflight": {"plan_sha256": lambda v: is_text(v) and re.fullmatch("[0-9a-f]{64}", v)},
     "start": {"item": is_text, "check": "check"},
     "finish": {"item": is_text, "check": "check", "evidence": is_text,
                "exit": lambda v: isinstance(v, int) and not isinstance(v, bool)},
@@ -501,6 +520,9 @@ def parse_args(argv: list[str]) -> dict:
     plan.add_argument("--base")
     plan.add_argument("--amend", action="store_true")
     plan.add_argument("--decision")
+    preflight = commands.add_parser("preflight", help="opt into the owner-pinned audit before dispatch")
+    preflight.add_argument("--plan-sha256", required=True)
+    preflight.add_argument("--decision")
     approve = commands.add_parser("approve")
     approve.add_argument("gate")
     approve.add_argument("--decision", required=True)
@@ -640,6 +662,25 @@ def git_head() -> str | None:
     return head.stdout.strip() or None
 
 
+def check_audited_event(ledger: Ledger, event: dict, pin: str) -> None:
+    # The standalone ledger does not need the audit helpers until the lead opts in.
+    sys.dont_write_bytecode = True
+    try:
+        from audit import Audit
+    except ImportError as exc:
+        raise ValueError("install matching audit.py and decisions.py alongside evolution.py") from exc
+    audit = Audit("")
+    plan = audit.check_plan(pin, ledger, strict=True)
+    if event["op"] == "preflight":
+        return
+    key = event["item"]
+    spec = plan["items"].get(key)
+    if not spec or spec["check"] != event["check"]:
+        raise ValueError(f"{key}: command differs from the approved plan")
+    if event["op"] == "finish":
+        audit.read_report(key, spec)
+
+
 def execute(ledger: Ledger, event: dict) -> dict | list:
     op = event["op"]
     if op == "status":
@@ -653,7 +694,11 @@ def execute(ledger: Ledger, event: dict) -> dict | list:
         return rules[:BRIEF_LIMIT]
 
     failure = None
-    if op == "promote":
+    if op == "preflight":
+        check_audited_event(ledger, event, event["plan_sha256"])
+    elif op == "start" and ledger.audit_pin:
+        check_audited_event(ledger, event, ledger.audit_pin)
+    elif op == "promote":
         ledger.boundary(event["category"])
         prove_enforcer(event)
     elif op == "fail" and "role" not in event:
@@ -662,6 +707,8 @@ def execute(ledger: Ledger, event: dict) -> dict | list:
             event["role"] = owner.role
     elif op == "finish":
         ledger.check_finish(event)
+        if ledger.audit_pin:
+            check_audited_event(ledger, event, ledger.audit_pin)
         green = run_check(event["check"], Path.cwd())
         event["exit"] = green.returncode
         if green.returncode:

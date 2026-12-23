@@ -30,8 +30,9 @@ must start the next session. Never install hooks, grant permissions or relax a s
 Before the first `start`, freeze the approved scope. Items already started must be
 included. Item IDs are `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`; gate IDs are lowercase slugs.
 If the owner requests a [transcript-checked audit](run-audit.md), also pin its
-plan fingerprint now. Use that guide's report paths, evidence pointers and typed
-decision outcomes instead of the free-form examples below.
+plan fingerprint now. After `plan`, run `preflight --plan-sha256 "$APPROVED_PIN"`
+before starting any item. Use that guide's required `start --role`, report paths,
+evidence pointers and typed decision outcomes instead of the free-form examples below.
 
 ```sh
 python3 scripts/evolution.py plan M1-7 M1-8 --gate release-ok --needs M1-8=M1-7,release-ok

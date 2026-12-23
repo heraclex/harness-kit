@@ -39,11 +39,18 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def project_bytes(name: str) -> bytes:
+def project_path(name: str) -> Path:
     path = Path(name)
     if path.anchor or ".." in path.parts or not path.parts or path.as_posix() != name:
         raise ValueError("expected a project-relative path")
-    if any(p.is_symlink() for p in (*path.parents, path)) or not path.is_file():
+    if any(p.is_symlink() for p in (*path.parents, path)):
+        raise ValueError(f"linked project path: {name}")
+    return path
+
+
+def project_bytes(name: str) -> bytes:
+    path = project_path(name)
+    if not path.is_file():
         raise ValueError("missing, linked or non-regular project file")
     return path.read_bytes()
 
@@ -78,7 +85,7 @@ class Audit:
             self.pointer = f"{name}:{number}"
             yield number, parse(line)
 
-    def worklist(self, pin: str) -> tuple[dict, evolution.Ledger]:
+    def check_plan(self, pin: str, ledger: evolution.Ledger, *, strict: bool) -> dict:
         raw = self.read(PLAN)
         if digest(raw) != pin:
             raise ValueError("plan differs from the approved fingerprint")
@@ -97,17 +104,24 @@ class Audit:
                     or len(set(spec["files"])) != len(spec["files"])):
                 raise ValueError(f"invalid checks for {item}")
             evolution.validate({"op": "start", "item": item, "check": spec["check"]})
+            if strict:
+                for name in spec["files"]:
+                    path = project_path(name)
+                    if name in plan["gate_files"]:
+                        raise ValueError(f"{item}: output is a protected gate file: {name}")
+                    if path.exists() and not path.is_file():
+                        raise ValueError(f"{item}: not a regular output: {name}")
+                started = ledger.items.get(item)
+                if started and started.check != spec["check"]:
+                    raise ValueError(f"{item}: command changed since start")
         for name, sha in plan["gate_files"].items():
             if digest(self.read(name)) != sha:
                 raise ValueError("gate file changed since approval")
 
-        ledger = evolution.Ledger()
-        for _, event in self.lines(LOG):
-            ledger.apply(event)
         if not ledger.plan or {**ledger.plan, "approved": {}} != expected:
             self.pointer = PLAN
             raise ValueError("ledger differs from the frozen worklist")
-        return plan, ledger
+        return plan
 
     def load_export(self) -> None:
         for number, event in self.lines(TRANSCRIPT):
@@ -125,19 +139,27 @@ class Audit:
             raise ValueError("reused or unsupported transcript claim")
         self.used.add(ref)
 
+    def read_report(self, key: str, spec: dict) -> dict:
+        report = parse(self.read(evolution.report_path(key)))
+        if (set(report) != {"item", "revision", "verdict", "run", "files"}
+                or report["item"] != key or not evolution.is_text(report["revision"])
+                or report["verdict"] != "pass" or not evolution.is_text(report["run"])
+                or not isinstance(report["files"], dict) or set(report["files"]) != set(spec["files"])):
+            raise ValueError("stale or incomplete gate report")
+        refs = [report["run"], *report["files"].values()]
+        if not all(map(evolution.is_text, refs)) or len(set(refs)) != len(refs):
+            raise ValueError("missing or reused report source")
+        return report
+
     def verify_item(self, key: str, spec: dict, ledger: evolution.Ledger) -> dict:
         self.pointer = f"{PLAN}:items/{key}"
         item = ledger.items.get(key)
         if item is None or item.action != "done":
             raise ValueError("planned item not verified")
-        report_path = f"{DIR}/reports/{key}.json"
-        if item.check != spec["check"] or item.evidence != report_path:
+        if item.check != spec["check"] or item.evidence != evolution.report_path(key):
             raise ValueError("changed gate or missing report link")
-        report = parse(self.read(report_path))
-        if (set(report) != {"item", "revision", "verdict", "run", "files"}
-                or report["item"] != key or report["revision"] != self.revision
-                or report["verdict"] != "pass" or not isinstance(report["files"], dict)
-                or set(report["files"]) != set(spec["files"])):
+        report = self.read_report(key, spec)
+        if report["revision"] != self.revision:
             raise ValueError("stale or incomplete gate report")
         self.match(report["run"], {"kind": "run", "item": key, "revision": self.revision,
                                    "check": spec["check"], "exit": 0})
@@ -203,7 +225,12 @@ class Audit:
             self.gap("missing gate decision", "Record the supported result", "Success is unsubstantiated")
 
     def verify(self, pin: str) -> None:
-        plan, ledger = self.worklist(pin)
+        ledger = evolution.Ledger()
+        for _, event in self.lines(LOG):
+            ledger.apply(event)
+        if ledger.audit_pin and ledger.audit_pin != pin:
+            raise ValueError("audit fingerprint differs from the last preflight")
+        plan = self.check_plan(pin, ledger, strict=bool(ledger.audit_pin))
         assert ledger.plan is not None
         self.load_export()
         for gate in plan["gates"]:
