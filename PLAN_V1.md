@@ -375,7 +375,7 @@ into prose. Neither workflow edits the harness without owner approval.
     mechanically checkable to the M4a backlog.
   - Output accepted proposals (pending owner approval), rejected proposals with
     reasons, and an enforcer backlog.
-- [ ] **Accept when:** two independent occurrences produce one deduplicated candidate,
+- [x] **Accept when:** two independent occurrences produce one deduplicated candidate,
   replaying the same input adds none, one-offs, SHAs and secrets are excluded, and
   per-role scorecards compare failure rates against the Pilot baseline on the next
   comparable run.
@@ -383,9 +383,12 @@ into prose. Neither workflow edits the harness without owner approval.
     of the real pilot ledgers, four heartbeat retries of one item collapsed into one
     incident, both pilots' failures stayed one-offs, replays changed nothing, and
     `--baseline` read a real `evolution.py status`. Review comments enter only as
-    owner-exported observations. The scorecard comparison on the *next comparable*
-    real run is still open and is carried to the v0.3.0 program pilot, using the
-    v0.1.0 pilot as the baseline.
+    owner-exported observations.
+  - Compared on the v0.3.0 program pilot (#106): `mining.py history --baseline` with
+    the v0.1.0 pilot's status gave, for both epics, implementer first-pass rate 0.5
+    → 1.0 and failures per item 2.0 → 0.0. The baseline failures were an external
+    model outage and the projects differ, so this is a real-run comparison, not a
+    controlled one. The ledger scorecards do not count program reviewer rejections.
 
 ---
 
