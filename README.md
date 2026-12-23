@@ -124,9 +124,10 @@ Copilot. Only the owner applies settings. The initial shell policy permits only
 Git status and diff summaries through to normal permission checks.
 
 The [bundled evidence helper](skills/harness/scripts/evolution.py) and
-[M1 evaluation runner](skills/harness/scripts/evaluation.py) use Python 3.10+ with no
-third-party packages. Run `python3 -m unittest discover -s tests -v` in this clone
-to verify failure routing, restart recovery, regression proof, blind evaluation,
+[M1 evaluation runner](skills/harness/scripts/evaluation.py), like the other bundled
+scripts, use Python 3.10+ with no third-party packages. Run
+`python3 -m unittest discover -s tests -v` in this clone to verify failure routing,
+restart recovery, regression proof, blind evaluation, mining, worktree evaluations
 and VS Code installation.
 
 #### Plan, decisions and viewer
@@ -199,6 +200,30 @@ Incomplete trials never count as a pass, and `accept` only recommends owner revi
 Optional `must_pass` marks which `expect` fields are hard invariants; the rest are
 scored and decide a pair before any judge.
 See [evaluation-loop.md](skills/harness/references/evaluation-loop.md) for full details.
+
+For a skill used with tools, `worktree_eval.py` runs a real agent per arm in its own
+git worktree at the same revision and lets deterministic probes decide; contaminated
+pairs (sibling paths, git history) are rejected as evidence:
+
+```bash
+python3 scripts/worktree_eval.py _workspace/suite/suite.json   # preview; writes nothing
+python3 scripts/worktree_eval.py _workspace/suite/suite.json --live --max-runs 4
+```
+
+### Evolution mining (M4)
+
+At a milestone boundary, mine the ledger and git reverts into deduplicated
+candidates and keep the rule ↔ enforcer table honest. Replays add nothing, and
+nothing edits the harness:
+
+```bash
+python3 scripts/mining.py history --baseline _workspace/mining/last.json
+python3 scripts/mining.py table --check CLAUDE.md
+python3 scripts/mining.py transcripts --opt-in SESSION.jsonl   # owner opt-in only
+python3 scripts/mining.py triage _workspace/mining/proposals.json
+```
+
+See [Mine before choosing](skills/harness/references/evolution-loop.md#mine-before-choosing-m4).
 
 ### Choosing an Execution Mode
 

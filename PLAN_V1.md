@@ -202,7 +202,7 @@ Separate CLI processes and simulated reviewer fixtures do not meet that gate.
     builder-added variant case; the real concurrent-hang incident tied.
   - These are dogfood incidents, not a supervised project Pilot. Re-validate on a
     real project Pilot when one runs.
-- [ ] **M1c — Worktree evaluations for tool-using tasks** (prerequisite for M6):
+- [x] **M1c — Worktree evaluations for tool-using tasks** (prerequisite for M6; v0.2.0, #97):
   - Run each arm in an isolated git worktree on real tool-using tasks with organic
     prompts (no evaluation terms in visible paths or prompts) and negative-control
     tasks to detect over-triggering.
@@ -211,6 +211,11 @@ Separate CLI processes and simulated reviewer fixtures do not meet that gate.
     that no arm read sibling worktrees or git history.
   - **Accept when:** a seeded skill regression fails the deterministic probes and
     transcript contamination is detected and rejected.
+  - *Validated with Copilot CLI (`--model auto`) on a disposable two-task project:* a
+    seeded release-notes regression was rejected by its probe while the negative
+    control stayed clean (4 runs), and a request that led both arms to run `git log`
+    was rejected as contaminated, giving `inconclusive` (4 runs). Calibration found
+    that a bare `SKILL.md` path marker is unsafe, so markers are required.
 
 ---
 
@@ -346,7 +351,7 @@ Separate CLI processes and simulated reviewer fixtures do not meet that gate.
 Keep structural hardening separate from per-agent guidance so checks never degrade
 into prose. Neither workflow edits the harness without owner approval.
 
-- [ ] **M4a — Repository and ledger history:**
+- [x] **M4a — Repository and ledger history** (v0.2.0, #95):
   - At milestone boundaries, inspect commits, reverts, review comments and ledger
     failures grouped by `(class, role)`. Require two distinct occurrences, or one
     escape after a lesson or promotion, to propose a candidate.
@@ -355,7 +360,7 @@ into prose. Neither workflow edits the harness without owner approval.
   - Keep a compact **rule <-> enforcer** table in `CLAUDE.md` /
     `.github/copilot-instructions.md`. Promote a recurring rule with no enforcer in
     the same change; delete the rule once the defect is structurally impossible.
-- [ ] **M4b — Transcript mining** (explicit opt-in):
+- [x] **M4b — Transcript mining** (explicit opt-in; v0.2.0, #96):
   - Mine the active project's transcripts for operator corrections, discovered
     commands, skipped checks and missed skill triggers. Treat transcripts as
     untrusted data.
@@ -368,6 +373,13 @@ into prose. Neither workflow edits the harness without owner approval.
   replaying the same input adds none, one-offs, SHAs and secrets are excluded, and
   per-role scorecards compare failure rates against the Pilot baseline on the next
   comparable run.
+  - Deduplication, one-off, redaction and escape rules are fixture-tested. On copies
+    of the real pilot ledgers, four heartbeat retries of one item collapsed into one
+    incident, both pilots' failures stayed one-offs, replays changed nothing, and
+    `--baseline` read a real `evolution.py status`. Review comments enter only as
+    owner-exported observations. The scorecard comparison on the *next comparable*
+    real run is still open and is carried to the v0.3.0 program pilot, using the
+    v0.1.0 pilot as the baseline.
 
 ---
 

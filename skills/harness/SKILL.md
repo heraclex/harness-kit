@@ -281,7 +281,7 @@ Follow `references/skill-testing-guide.md`:
 5. **Dry-run trace:** Trace step ordering, data flow, and failure fallbacks end-to-end.
 6. **Document test scenarios:** Include at least one happy-path and one failure-path scenario under `## Test Scenarios` in the orchestrator skill.
 7. **If the evidence loop is enabled:** In a disposable workspace, replay reworded findings, interrupt and resume, reject a failing completion gate, and prove a promoted check on both bad and fixed fixtures. Verify the next brief drops the replaced rule.
-8. **For a requested M1 comparison:** Follow [blind evaluation](references/evaluation-loop.md). Preview the frozen instruction snapshots and call budget first. Only the lead runs the approved CLI outside Workflow scripts. Report the recommendation without changing live instructions.
+8. **For a requested M1 comparison:** Follow [blind evaluation](references/evaluation-loop.md). Preview the frozen instruction snapshots and call budget first. Only the lead runs the approved CLI outside Workflow scripts. Report the recommendation without changing live instructions. For a skill used with tools, run the [worktree evaluation](references/evaluation-loop.md#4-tool-using-tasks-worktree-evaluations-m1c) with a negative control and a deliberately broken candidate first.
 
 ### Phase 7: Operations, Maintenance & Evolution
 
@@ -291,6 +291,7 @@ Follow `references/skill-testing-guide.md`:
   2. Apply one incremental change at a time and re-verify immediately.
   3. Record every change in the `CLAUDE.md` Change History table.
   4. Re-run structural, trigger, and dry-run checks before finishing.
+- At a milestone boundary of an evidence-loop project, run `scripts/mining.py history` and `table --check` before proposing changes ([mining](references/evolution-loop.md#mine-before-choosing-m4)). Mine transcripts only with the owner's explicit opt-in, and triage proposals before presenting them.
 - Proactively suggest `harness-kit:evolve` whenever similar feedback repeats twice, an agent fails repeatedly for the same reason, or users keep bypassing the orchestrator manually.
 
 ## Deliverable Checklist
@@ -316,6 +317,6 @@ Follow `references/skill-testing-guide.md`:
 - **Unattended wake-up runner (opt-in):** `references/wake-up-runner.md`
 - **Skill authoring guide:** `references/skill-writing-guide.md`
 - **Skill testing & A/B evaluation guide:** `references/skill-testing-guide.md`
-- **M1 blind instruction comparisons:** `references/evaluation-loop.md`
+- **M1 blind instruction comparisons and M1c worktree evaluations:** `references/evaluation-loop.md`
 - **QA agent design guide:** `references/qa-agent-guide.md`
 - **VS Code GitHub Copilot adapter:** `references/vscode-copilot-adapter.md`
