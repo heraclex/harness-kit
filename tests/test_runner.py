@@ -71,6 +71,9 @@ elif behavior == "break":
     verdict("pass")
 elif behavior == "fail":
     verdict("fail", "contract-shape")
+elif behavior == "crash":
+    print('Execution failed: Model "gone-model" is not available.')
+    sys.exit(1)
 """
 
 
@@ -367,6 +370,18 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(accepted["action"], "rebaseline")
         self.assertEqual(self.journal()[-1]["decision"], "owner accepts the new check")
 
+    def test_worker_exit_without_side_effects_names_the_cause(self):
+        self.setup_run(stages=["implementer", "qa"])
+        self.behave(["ok", "crash"] * 4)
+        self.assertEqual(self.runner("wake", code=3)["action"], "needs-owner")
+        status = self.evolution("status")
+        self.assertEqual(status["items"]["A"]["action"], "escalate")
+        # The crashed QA worker, not the implementer it was checking, owns the finding.
+        self.assertEqual({(f["class"], f["role"]) for f in status["findings"]},
+                         {("worker-exit", "qa")})
+        trail = (self.root / "_workspace/decisions.tsv").read_text()
+        self.assertIn('exit 1: Execution failed: Model "gone-model" is not available.', trail)
+
     def test_failed_close_is_not_retried_until_head_changes(self):
         self.setup_run(("A", "B"))
         self.behave(["ok", "break"])
@@ -435,6 +450,23 @@ class RunnerTests(unittest.TestCase):
         findings = self.evolution("status")["findings"]
         self.assertEqual([(f["item"], f["gate"], f["class"], f["role"]) for f in findings],
                          [("B", "qa", "contract-shape", "implementer")])
+
+        # An owner row needs the owner's own export line, which a later close keeps.
+        row = subprocess.run([sys.executable, "-B", SCRIPTS / "decisions.py", "add", "--phase",
+                              "review", "--item", "B", "--decision", "keep cli as is", "--why",
+                              "owner read the diff", "--evidence", "owner:note-1", "--result",
+                              "recorded"], cwd=self.root, capture_output=True, text=True,
+                             check=True)
+        owner = {"source": "owner:note-1", "kind": "decision", "item": "B",
+                 "decision": "keep cli as is", "result": "recorded", "row": json.loads(row.stdout)["id"]}
+        with (packet / "transcript.jsonl").open("a") as stream:
+            stream.write(json.dumps(owner) + "\n")
+        self.git("commit", "-q", "--allow-empty", "-m", "owner: note")
+        self.assertEqual(self.runner("wake")["action"], "complete")
+        revision = self.git("rev-parse", "HEAD").strip()
+        self.assertIn(json.dumps(owner), (packet / "transcript.jsonl").read_text())
+        self.assertEqual([gap["evidence"] for gap in audit(False)["attention"]],
+                         ["_workspace/audit/review.json"])
 
 
 if __name__ == "__main__":

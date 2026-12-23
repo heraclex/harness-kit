@@ -143,6 +143,18 @@ def commits_since(base: str) -> list[str]:
     return git("rev-list", "--reverse", "--no-merges", f"{base}..HEAD").split()
 
 
+def last_line(path: Path, limit: int = 200) -> str:
+    """The worker's final words, so a recorded failure names its likely cause."""
+    try:
+        with path.open("rb") as stream:
+            stream.seek(max(0, path.stat().st_size - 4096))
+            lines = stream.read().decode(errors="replace").splitlines()
+    except OSError:
+        return ""
+    found = next((line.strip() for line in reversed(lines) if line.strip()), "")
+    return found[:limit]
+
+
 def pid_alive(pid: int | None) -> bool:
     if not pid:
         return False
@@ -396,10 +408,15 @@ class Runner:
 
     # ----- dispatch -----
 
-    def fail(self, key: str, gate: str, category: str, evidence: str) -> None:
-        self.cli("fail", key, "--gate", gate, "--class", category, "--evidence", evidence)
-        self.journal.append("fail", item=key, gate=gate, category=category, evidence=evidence)
-        self.decision(key, f"{gate} failed: {category}", f"runner observed {evidence}", "recorded")
+    def fail(self, key: str, gate: str, category: str, evidence: str, detail: str = "",
+             role: str = "") -> None:
+        self.cli("fail", key, "--gate", gate, "--class", category, "--evidence", evidence,
+                 *(["--role", role] if role else []))
+        self.journal.append("fail", item=key, gate=gate, category=category, evidence=evidence,
+                            **({"role": role} if role else {}),
+                            **({"detail": detail} if detail else {}))
+        why = f"runner observed {evidence}" + (f": {detail}" if detail else "")
+        self.decision(key, f"{gate} failed: {category}", why, "recorded")
 
     def pause(self, key: str, reason: str) -> None:
         self.cli("pause", key, "--reason", reason)
@@ -547,7 +564,7 @@ class Runner:
         if outcome in ("stalled", "timeout"):
             self.stash(key, dispatch_id)
             category = "stalled-worker" if outcome == "stalled" else "worker-timeout"
-            self.fail(key, "heartbeat", category, str(log))
+            self.fail(key, "heartbeat", category, str(log), role=role)
             return False
         if process.returncode in (126, 127):
             self.pause(key, f"launcher unavailable: exit {process.returncode}")
@@ -559,10 +576,16 @@ class Runner:
             raise
         stashed = self.stash(key, dispatch_id)
         if stashed:
-            self.fail(key, "runner", "uncommitted-work", f"git stash entry '{stashed}'")
+            self.fail(key, "runner", "uncommitted-work", f"git stash entry '{stashed}'",
+                      role=role)
             return False
         if fingerprint() == before:
-            self.fail(key, "heartbeat", "no-progress", str(log))
+            if process.returncode:
+                # A worker that exits at once usually hit its launcher or model, not the task.
+                self.fail(key, "heartbeat", "worker-exit", str(log),
+                          detail=f"exit {process.returncode}: {last_line(log)}", role=role)
+            else:
+                self.fail(key, "heartbeat", "no-progress", str(log), role=role)
             return False
         try:
             result = json.loads(report.read_text(encoding="utf-8"))
@@ -570,7 +593,7 @@ class Runner:
         except (OSError, ValueError, KeyError):
             verdict = None
         if verdict not in ("pass", "fail"):
-            self.fail(key, "runner", "missing-report", str(log))
+            self.fail(key, "runner", "missing-report", str(log), role=role)
             return False
         if verdict == "fail":
             category = result.get("class")
@@ -692,10 +715,11 @@ class Runner:
     # ----- close -----
 
     @staticmethod
-    def owner_approvals(revision: str) -> list[dict]:
-        """Keep the owner's approvals for this revision; the runner cannot attest them.
+    def owner_lines(revision: str, active_rows: dict) -> list[dict]:
+        """Keep export lines the owner added; the runner cannot attest them.
 
-        Approvals for an earlier revision are dropped: the audit refuses them as unmatched.
+        Approvals count only for this revision and decisions only for still-active
+        rows: the audit refuses anything else as unmatched.
         """
         kept = []
         if EXPORT.is_file():
@@ -704,11 +728,13 @@ class Runner:
                     event = json.loads(line)
                 except ValueError:
                     continue
-                if (isinstance(event, dict) and event.get("kind") == "approval"
-                        and event.get("revision") == revision
-                        and not str(event.get("source", "")).startswith("runner:")):
+                if not isinstance(event, dict) or str(event.get("source", "")).startswith("runner:"):
+                    continue
+                if ((event.get("kind") == "approval" and event.get("revision") == revision)
+                        or (event.get("kind") == "decision" and event.get("row") in active_rows)):
                     kept.append(event)
         return kept
+
     def close(self, ledger: evolution.Ledger, plan: dict | None) -> str:
         revision = git("rev-parse", "HEAD").strip()
         closes = self.journal.find("close")
@@ -763,7 +789,7 @@ class Runner:
                 fields = {k: record[k] for k in ("item", "decision", "result", "row", "support")
                           if k in record}
                 export.append({"source": f"runner:{record['id']}", "kind": "decision", **fields})
-        export += self.owner_approvals(revision)
+        export += self.owner_lines(revision, active_rows)
         EXPORT.parent.mkdir(parents=True, exist_ok=True)
         EXPORT.write_text("".join(json.dumps(e) + "\n" for e in export), encoding="utf-8")
         self.journal.append("close", revision=revision, audited=True, export=str(EXPORT))

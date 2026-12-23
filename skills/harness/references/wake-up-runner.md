@@ -25,8 +25,8 @@ ignored. Run from the project root.
 ```json
 {
   "mode": "observe",
-  "launcher": ["copilot", "-p", "{prompt}", "--allow-all-tools", "--no-ask-user",
-               "--deny-tool", "shell(git push)", "-s"],
+  "launcher": ["copilot", "-p", "{prompt}", "--model", "auto", "--allow-all-tools",
+               "--no-ask-user", "--deny-tool", "shell(git push)", "-s"],
   "budget_seconds": 7200,
   "stages": ["implementer", "qa"],
   "checks": {"*": ["python3", "scripts/verify.py"]},
@@ -39,7 +39,7 @@ ignored. Run from the project root.
 | Key | Meaning |
 |---|---|
 | `mode` | `observe` (default) reports only; `dispatch` lets `wake` launch workers |
-| `launcher` | argv template; `{prompt}`, `{item}`, `{role}` and `{report}` are substituted. Claude Code example: `["claude", "-p", "{prompt}", "--permission-mode", "acceptEdits", "--disallowedTools", "Bash(git push:*)"]` |
+| `launcher` | argv template; `{prompt}`, `{item}`, `{role}` and `{report}` are substituted. Pin the model here (`--model auto` or a named model) so a change in the user's CLI settings cannot stop unattended workers. Claude Code example: `["claude", "-p", "{prompt}", "--permission-mode", "acceptEdits", "--disallowedTools", "Bash(git push:*)"]` |
 | `budget_seconds` | active-time budget frozen by the first runner session |
 | `stages` | worker roles per attempt; the first is the producer passed to `start --role` |
 | `checks` | completion command per item or `*`; ignored when an audited plan pins them |
@@ -93,11 +93,16 @@ same lock: hold a running wake, then rebaseline.
    `worker-timeout`); the retry is a fresh worker.
 6. After a worker exits, records the first failing observation as one failure:
    a changed gate pauses the item; uncommitted work is stashed
-   (`uncommitted-work`); no side effect is `no-progress`; a missing report is
-   `missing-report`; a `fail` verdict uses the worker's class.
+   (`uncommitted-work`); no side effect is `no-progress`, or `worker-exit` with
+   the exit code and the log's last line when the worker exited non-zero (often
+   an unavailable model or expired login); a missing report is `missing-report`;
+   a `fail` verdict uses the worker's class. Failures of the worker process
+   itself (steps 5–6) are attributed to the dispatched role; a `fail` verdict is
+   attributed to the item's producer, which caused the defect.
 7. Runs the completion command itself, then `finish`. In an audited run a missing
    planned output is recorded as `missing-output`; if `finish` refuses, the item
-   is paused rather than retried. Verified commits and their `git patch-id`s are
+   is paused rather than retried. Verified commits (every commit since the item's
+   `start`, including owner commits in between) and their `git patch-id`s are
    journaled so a clean rebase keeps the verdict; rewritten patches stop the run
    for reverification.
 8. At completion, reruns every item's pinned check on the final revision (both
@@ -129,10 +134,14 @@ at completion reruns every check on the final revision, rewrites the gate report
 appends a superseding `passed` row per item and writes
 `_workspace/audit/transcript.jsonl` from its journal. Each `source` is a
 `runner:<journal id>`, so the originals are the journal and its logs. The runner
-cannot approve gates: for a plan with `gates`, the owner records each `approve`
-and appends its `{"source": ..., "kind": "approval", "gate": ..., "decision": ...,
-"revision": ...}` line for the final revision; a later close at that revision keeps
-it, and drops approvals for older revisions. Run the printed `audit.py` command,
+cannot attest what the owner did. For a plan with `gates`, the owner records each
+`approve` and appends its `{"source": ..., "kind": "approval", "gate": ...,
+"decision": ..., "revision": ...}` line for the final revision. A decision row the
+owner adds (for example before a `resume`) needs a matching `{"source": <row
+evidence>, "kind": "decision", "item": ..., "decision": ..., "result": ..., "row":
+...}` line. A later close keeps approvals for its revision and decision lines for
+still-active rows, and drops the rest, which the audit would refuse. Run the
+printed `audit.py` command,
 give an independent reviewer the packet plus `_workspace/runner/`, and save
 `review.json` only after their approval, as in the [closing brief](run-audit.md).
 Delivery is not certification.
