@@ -4,6 +4,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.0.10] - 2026-12-23
+
 - Preflight owner-pinned audit plans before dispatch and require attributed starts
   and canonical QA reports for audited completions (#80).
 - Add optional supervised lead handoffs and a persistent active-time budget on
