@@ -42,6 +42,9 @@ else:
         Path(name.strip()).write_text("ready\\n")
     if item.startswith("E02") and (control / "break-a").exists():
         Path("a.txt").write_text("broken\\n")
+    if (control / "track-state").exists():
+        write({"item": item, "role": role, "verdict": "pass"})
+        subprocess.run(["git", "add", "-f", report], check=True)
     subprocess.run(["git", "add", "-A"], check=True)
     subprocess.run(["git", "commit", "-q", "-m", f"{item}: deliver"], check=True)
     write({"item": item, "role": role, "verdict": "pass"})
@@ -144,10 +147,10 @@ class ProgramTests(unittest.TestCase):
         path.write_text(json.dumps(roadmap, indent=2))
         return roadmap
 
-    def program(self, *args, expect=0):
+    def program(self, *args, expect=0, script=PROGRAM):
         env = {**os.environ, "FAKE_CONTROL": str(self.control)}
         env.pop("HARNESS_RUNNER_HOLD", None)
-        result = subprocess.run([PY, "-B", PROGRAM, *args], cwd=self.root, capture_output=True,
+        result = subprocess.run([PY, "-B", script, *args], cwd=self.root, capture_output=True,
                                 text=True, env=env, timeout=300)
         self.assertEqual(result.returncode, expect, result.stdout + result.stderr)
         return json.loads(result.stdout)
@@ -414,6 +417,36 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(self.program("freeze", "--decision", "tightened E01 gate")["action"],
                          "frozen")
         self.assertEqual(self.program("wake")["action"], "complete")
+
+    def test_a_partial_install_stops_before_anything_runs(self):
+        partial = self.control / "partial"
+        partial.mkdir()
+        for path in SCRIPTS.glob("*.py"):
+            if path.name != "visualizer.py":
+                (partial / path.name).write_bytes(path.read_bytes())
+        self.roadmap()
+        self.assertIn("visualizer.py",
+                      self.program("freeze", expect=2, script=partial / "program.py")["reason"])
+        self.program("freeze")
+        result = self.program("wake", expect=3, script=partial / "program.py")
+        self.assertIn("install visualizer.py", result["reason"])
+        self.assertEqual((self.calls(), self.kinds()), ([], ["freeze", "stop"]))
+
+    def test_committed_harness_state_stops_before_any_review(self):
+        self.roadmap()
+        self.program("freeze")
+        (self.control / "track-state").write_text("")
+        result = self.program("wake", expect=3)
+        self.assertEqual(result["action"], "needs-owner", result)
+        self.assertIn("_workspace/worker-reports/", result["reason"])
+        self.assertNotIn("accept", self.kinds("E01"))
+        self.assertNotIn("reviewer", " ".join(self.calls()))
+        (self.control / "track-state").unlink()
+        self.git("rm", "-r", "-q", "--cached", "--", "_workspace/worker-reports")
+        self.git("commit", "-q", "-m", "untrack harness state")
+        self.assertEqual(self.program("wake")["action"], "complete")
+        self.assertEqual(self.remote_git("ls-tree", "-r", "--name-only", "main",
+                                         "_workspace").stdout, "")
 
 
 if __name__ == "__main__":

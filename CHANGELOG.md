@@ -31,6 +31,13 @@ This project follows [Semantic Versioning](https://semver.org/).
   - a publish that did not finish is never re-run blindly, and a pull request the
     owner already merged is detected;
   - a merged epic's gate can be re-pinned between epics.
+- Real-pilot fixes, each with a regression test:
+  - `freeze` and `wake` refuse a partial install before anything runs; the
+    documented install list was missing `visualizer.py`, which `mining.py`
+    imports, so archiving lost the epic's scorecards;
+  - a revision that commits harness state under `_workspace/` stops before
+    acceptance, audit or review, because archiving would move the tracked files
+    and dirty the tree; runner workers are told never to commit there.
 
 ## [0.2.0] - 2026-12-23
 

@@ -459,7 +459,9 @@ class Runner:
             "not ask questions. Never push, merge, publish, deploy, delete data or contact "
             "external services. Never edit _workspace/evolution.jsonl, _workspace/decisions.tsv, "
             "_workspace/runner/, _workspace/audit/ or protected files. Commit your changes with "
-            "git before you finish and leave the working tree clean.",
+            "git before you finish and leave the working tree clean. Never commit anything "
+            "under _workspace/, including the report below: it is harness state, not project "
+            "code.",
             f"Finally write JSON to {report}: {{\"item\": \"{key}\", \"role\": \"{role}\", "
             "\"verdict\": \"pass\" or \"fail\", \"class\": \"lowercase-slug when fail\", "
             "\"summary\": \"one paragraph\", \"checks\": [\"commands you ran with exit codes\"]}.",

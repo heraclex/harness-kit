@@ -50,6 +50,9 @@ TASKS = Path("_workspace/tasks")
 # Per-epic state, moved to _workspace/program/<epic>/state/ once the epic is certified.
 STATE = ("evolution.jsonl", "decisions.tsv", "runner.json", "runner", "audit", "tasks",
          "worker-reports")
+# Every script the program runs or imports; mining.py imports visualizer.py.
+HELPERS = ("runner.py", "evolution.py", "decisions.py", "audit.py", "mining.py",
+           "visualizer.py")
 EPIC_ID = r"E\d{2}"
 TASK_ID = r"[A-Za-z0-9][A-Za-z0-9-]{0,15}"
 REF = r"[A-Za-z0-9][A-Za-z0-9._/-]{0,99}"
@@ -98,6 +101,17 @@ def relative(name) -> bool:
 
 def mode(epic: dict) -> str:
     return epic.get("mode", "human-gate")
+
+
+def missing_helpers() -> list[str]:
+    return [name for name in HELPERS if not (SCRIPTS / name).is_file()]
+
+
+def tracked_state(revision: str) -> list[str]:
+    """Harness state a worker committed. Archiving moves it, which would dirty the tree
+    and land it on the base."""
+    return git("ls-tree", "-r", "--name-only", revision, "--",
+               *(f"_workspace/{name}" for name in STATE)).splitlines()
 
 
 def gate_files(epics: list[dict]) -> list[str]:
@@ -641,6 +655,11 @@ class Program:
         self.check_gates(epic)
         self.run_runner(epic)
         revision = git("rev-parse", "HEAD").strip()
+        tracked = tracked_state(revision)
+        if tracked:
+            raise Stop("needs-owner", f"{revision[:12]} on epic/{key} commits harness state: "
+                       f"{', '.join(tracked[:5])}; untrack it with git rm -r -q --cached -- "
+                       "<paths>, commit, then wake")
         self.accept(epic, revision)
         pin = self.journal.last("prepare", epic=key)["pin"]
         brief = self.audit(key, revision, pin)
@@ -872,6 +891,10 @@ class Program:
                  "publish": self.gate}
         current = None
         try:
+            missing = missing_helpers()
+            if missing:
+                raise Stop("needs-owner", f"install {', '.join(missing)} next to program.py "
+                           "first; nothing was run")
             while True:
                 self.interrupted()
                 epic = next((e for e in self.epics if self.phase(e["id"]) != "merged"), None)
@@ -960,6 +983,9 @@ def freeze(program: Program, decision: str | None) -> dict:
         raise Stop("invalid", "run from the repository root", code=2)
     if subprocess.run(["git", "check-ignore", "-q", str(JOURNAL)]).returncode:
         raise Stop("invalid", "ignore _workspace/ in git first", code=2)
+    missing = missing_helpers()
+    if missing:
+        raise Stop("invalid", f"install {', '.join(missing)} next to program.py first", code=2)
     gates = {}
     for name in gate_files(roadmap["epics"]):
         tracked = subprocess.run(["git", "ls-files", "--error-unmatch", "--", name],

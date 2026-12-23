@@ -21,7 +21,9 @@ Like the runner, it is not a sandbox: the launcher flags you approve decide what
 worker may do.
 
 Keep [program.py](../scripts/program.py) with matching `runner.py`,
-`evolution.py`, `decisions.py`, `audit.py` and `mining.py` in project `scripts/`.
+`evolution.py`, `decisions.py`, `audit.py`, `mining.py` and `visualizer.py` (which
+`mining.py` imports) in project `scripts/`. `freeze` and `wake` refuse a partial
+install before anything runs.
 
 Requirements:
 - a POSIX host with file locking;
@@ -176,6 +178,10 @@ The wake loops over the first epic that is not merged and advances it step by st
 4. **Deliver.**
    - Runs `runner.py wake`. Any result other than `complete` stops the program
      with the runner's reason.
+   - Refuses a revision that commits harness state (`_workspace/` ledger, runner,
+     audit, task or worker-report files): archiving would move tracked files and
+     land them on the base. Untrack them with `git rm -r --cached`, commit, then
+     wake. Workers are told never to commit under `_workspace/`.
    - **Cumulative verification:** runs the `accept` commands of epics `1..N` on
      the final revision. Their logs go to `_workspace/program/<id>/accept/`. Any
      failure stops for the owner.
