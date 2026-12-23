@@ -81,7 +81,10 @@ python3 scripts/evolution.py status
 python3 scripts/evolution.py --session second session-start
 ```
 
-The first session freezes the active budget. `status.session` and `next.session`
+The first session freezes the active budget. Only an owner decision, recorded
+without `--session`, changes it:
+`python3 scripts/evolution.py budget --budget-seconds 7200 --decision "owner raised the epic budget"`.
+`status.session` and `next.session`
 report the owner, last handoff, active and remaining seconds. Cost is `null`
 (unknown). An open interval counts until `session-stop`, even across a crash.
 An item pause does not stop the clock. Stop the session before a long approval

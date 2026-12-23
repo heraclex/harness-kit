@@ -266,6 +266,8 @@ For an opt-in [end-of-run audit](references/run-audit.md), `preflight` the appro
 
 Only when the owner opts in to unattended delivery, follow `references/wake-up-runner.md`: start with `runner.py observe`, write a task brief per item, then set `"mode": "dispatch"`. The runner is the lead for its session and never resumes stopped work.
 
+For several epics, follow `references/program-runner.md` instead, and only with the owner's opt-in. The owner commits the acceptance commands and freezes the roadmap. `program.py wake` then plans each epic just in time and runs it through the runner. It verifies epics `1..N`, certifies each epic with the audit and an independent reviewer, and opens one pull request per epic. It merges only `auto` epics and never pushes the base branch.
+
 ### Phase 6: Verification & Testing
 
 Follow `references/skill-testing-guide.md`:
@@ -315,6 +317,7 @@ Follow `references/skill-testing-guide.md`:
 - **Orchestrator templates:** `references/orchestrator-template.md`
 - **Long-running feedback and evolution:** `references/evolution-loop.md`
 - **Unattended wake-up runner (opt-in):** `references/wake-up-runner.md`
+- **Multi-epic program runner (opt-in):** `references/program-runner.md`
 - **Skill authoring guide:** `references/skill-writing-guide.md`
 - **Skill testing & A/B evaluation guide:** `references/skill-testing-guide.md`
 - **M1 blind instruction comparisons and M1c worktree evaluations:** `references/evaluation-loop.md`

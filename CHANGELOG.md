@@ -4,6 +4,41 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the opt-in M2d multi-epic program runner (`program.py`). It is driven by an
+  owner-frozen roadmap with a total active-time budget, `auto` or `human-gate`
+  epics, and acceptance commands whose files are pinned as gates (#102).
+- The program plans each epic just in time, from a read-only planner or an owner
+  plan, on a branch cut from the merged base. Each epic must pass the acceptance
+  commands of every epic so far (#103).
+- Each epic is certified by the M3b audit and an independent read-only reviewer,
+  and published as its own pull request. Only `auto` epics are merged, through the
+  owner's merge command; the base branch is never pushed. A human gate, a
+  rejection, a blocked audit or a spent budget stops with a closing brief, and a
+  repeat wake neither writes nor pays again (#104).
+- After each epic, the program archives its state, records its scorecards, and
+  schedules a consolidation pass when mining finds candidates, the first-pass rate
+  falls below a floor, or the fallback interval is reached (#105).
+- `evolution.py plan` records optional `--program`, `--epic` and `--mode`
+  metadata with the first plan and reports it in `status`. Older ledgers load
+  unchanged.
+- `evolution.py budget --budget-seconds N --decision TEXT` lets the owner change a
+  frozen session budget outside any session. Older helpers refuse ledgers that
+  contain it, with an upgrade message.
+- Code review fixes, each with a regression test:
+  - a planner or reviewer that fails is paid for once until the owner acts
+    (`program.py retry --decision`);
+  - raising the program budget resumes an epic that the runner exhausted;
+  - a publish that did not finish is never re-run blindly, and a pull request the
+    owner already merged is detected;
+  - a merged epic's gate can be re-pinned between epics.
+- Real-pilot fixes, each with a regression test:
+  - `freeze` and `wake` refuse a partial install before anything runs; the
+    documented install list was missing `visualizer.py`, which `mining.py`
+    imports, so archiving lost the epic's scorecards;
+  - a revision that commits harness state under `_workspace/` stops before
+    acceptance, audit or review, because archiving would move the tracked files
+    and dirty the tree; runner workers are told never to commit there.
+
 ## [0.2.0] - 2026-12-23
 
 - Add `mining.py history` (M4a): replay the ledger, git reverts and owner-exported
