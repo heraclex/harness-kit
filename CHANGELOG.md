@@ -4,6 +4,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 - Add `mining.py history` (M4a): replay the ledger, git reverts and owner-exported
   observations into candidates grouped by class and role. Retries of one item
   count once, replays add nothing, one-offs wait in `pending.json` for a later
