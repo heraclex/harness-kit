@@ -500,7 +500,7 @@ class EvolutionTests(unittest.TestCase):
         self.cli("start", "A", "--role", "backend", "--", *CHECK)
         self.cli("start", "B", "--role", "frontend", "--", *CHECK)
         self.cli("start", "A2", "--role", "Backend", "--", *CHECK, error="slug")
-        self.finding("A", "default owner", gate="qa")
+        self.finding("A", "default owner", gate="qa", attempt="qa-1")
         self.cli("fail", "A", "--gate", "review", "--class", "schema", "--role", "frontend",
                  "--evidence", "frontend sent the wrong shape")
         self.finish("A")
@@ -515,6 +515,12 @@ class EvolutionTests(unittest.TestCase):
             "owned": 1, "finished": 1, "first_pass": 1,
         })
         self.assertEqual(status["unattributed"], 0)
+        self.assertEqual(status["findings"], [
+            {"item": "A", "role": "backend", "gate": "qa", "class": "contract",
+             "attempt": "qa-1", "evidence": "default owner", "route": "fix"},
+            {"item": "A", "role": "frontend", "gate": "review", "class": "schema",
+             "attempt": None, "evidence": "frontend sent the wrong shape", "route": "fix"},
+        ])
         events = [json.loads(line) for line in self.log.read_text().splitlines()]
         self.assertEqual([e.get("role") for e in events if e["op"] == "fail"], ["backend", "frontend"])
 
@@ -525,6 +531,7 @@ class EvolutionTests(unittest.TestCase):
         self.assertTrue(all("role" not in e for e in events))
         status = self.cli("status")
         self.assertEqual((status["roles"], status["unattributed"]), ({}, 1))
+        self.assertIsNone(status["findings"][0]["role"])
 
     def test_lessons_beyond_the_brief_limit_are_reported_as_dropped(self):
         self.start("A")

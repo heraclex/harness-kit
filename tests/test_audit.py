@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -143,6 +144,37 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(self.evolution("status")["roles"]["builder"]["finished"], 1)
         self.sign()
         self.audit(clean=True)
+
+    @unittest.skipUnless(os.name == "posix", "session ownership requires file locking")
+    def test_clocked_delivery_needs_stopped_writers_and_current_review(self):
+        write_jsonl(self.log, self.history[:1])
+        self.evolution("preflight", "--plan-sha256", self.pin)
+        first, second = ("--session", "first"), ("--session", "second")
+        self.evolution(*first, "session-start", "--budget-seconds", "300")
+        check = ("--", sys.executable, "verify.py")
+        self.evolution(*first, "start", "A", "--role", "builder", *check)
+        self.evolution(*first, "pause", "A", "--reason", "handoff")
+        self.evolution(*first, "session-stop", "--note", "resume A on head")
+        self.evolution(*second, "session-start")
+        self.evolution(*second, "resume", "A", "--decision", "tree reconciled")
+        finish = ("finish", "A", "--evidence", "_workspace/audit/reports/A.json", *check)
+        self.evolution(*first, *finish, error="active session")
+        self.evolution(*second, *finish)
+        (self.root / "executed").unlink()
+        self.assertFalse(self.evolution("next")["worklist_complete"])
+        self.evolution(*second, "approve", "owner", "--decision", "ship")
+        self.assertIn("session-stop", self.audit()["attention"][0]["recommendation"])
+        self.evolution(*second, "session-stop", "--note", "ready for review")
+        delivered = self.evolution("next")
+        self.assertTrue(delivered["worklist_complete"])
+        self.assertIsNone(delivered["milestone_complete"])
+        self.assertEqual(delivered["certification"], "not_checked")
+        self.assertEqual(self.audit()["certification"], "blocked")
+        self.sign()
+        self.assertEqual(self.audit(clean=True)["certification"], "certified")
+        self.review.write_text(json.dumps({**json.loads(self.review.read_bytes()), "revision": "old"}))
+        self.assertEqual(self.audit()["certification"], "blocked")
+        self.assertEqual(self.evolution("next"), delivered)
 
     def test_complete_fixture_is_read_only_and_signoff_expires_with_evidence(self):
         self.log.unlink()

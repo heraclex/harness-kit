@@ -135,7 +135,7 @@ Run from the project root (copy the scripts into `scripts/` like `evolution.py`)
 
 ```bash
 python3 scripts/evolution.py plan M1-1 M1-2 --gate release-ok --needs M1-2=M1-1
-python3 scripts/evolution.py next        # runnable, blocked, dropped, pending approvals, milestone_complete
+python3 scripts/evolution.py next        # runnable, blocked, dropped, pending approvals, worklist_complete
 python3 scripts/evolution.py approve release-ok --decision "owner signed off"
 python3 scripts/evolution.py drop M1-2 --decision "Owner descoped this item"
 python3 scripts/decisions.py add --phase build --item M1-1 --decision "retry" --why "flaky gate"
@@ -144,12 +144,16 @@ python3 scripts/visualizer.py --port 8765   # read-only, 127.0.0.1 only, no VS C
 ```
 
 See the [evidence loop](skills/harness/references/evolution-loop.md) for `--role`,
-`--attempt`, amendments, owner-approved scope drops and the per-role scorecard.
+`--attempt`, amendments, owner-approved scope drops, structured failure findings
+and the per-role scorecard. On POSIX hosts, optional `session-start` and
+`session-stop` record lead handoffs and preserve an active-time budget across restarts.
 
 For a [transcript-checked closing brief](skills/harness/references/run-audit.md),
-opt in at kickoff. The read-only audit compares a pinned plan, gate results and
-decisions with an explicit project-local export. A fresh reviewer must check the
-original records. Missing evidence or stale review blocks a clean result.
+run `preflight --plan-sha256 "$APPROVED_PIN"` after planning and before dispatch.
+Name the producer with `start --role` and provide a canonical report at `finish`.
+`next.worklist_complete` means delivery, not certification. Only a fresh audit of
+the pinned plan, reports, decisions and local export with independent review of the
+original records can return `certification: "certified"`.
 
 For app-level verification, start from the
 [verify-app template](skills/harness/references/verify-app-template.md).
@@ -226,7 +230,8 @@ your-project/
 ## Roadmap
 
 The [adoption plan](PLAN_V1.md) builds on the blind evaluation runner, frozen
-worklist, decision trail and read-only viewer. A supervised project Pilot still
+worklist, decision trail and read-only viewer. The longer supervised Pilot passed
+its checks but stopped before certification. A successful supervised rerun still
 precedes unattended execution. Automatic wake-up, evolution mining and multi-epic
 delivery remain future work; cross-model review and prompt ablation depend on
 Pilot data. Future milestones stay opt-in and off by default.

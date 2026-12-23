@@ -228,6 +228,12 @@ class Audit:
         ledger = evolution.Ledger()
         for _, event in self.lines(LOG):
             ledger.apply(event)
+        if ledger.clock and ledger.clock.owner:
+            self.pointer = LOG
+            self.gap(f"active lead session: {ledger.clock.owner}",
+                     "Confirm writers have stopped and record session-stop before review",
+                     "The active interval and ledger are not final")
+            return
         if ledger.audit_pin and ledger.audit_pin != pin:
             raise ValueError("audit fingerprint differs from the last preflight")
         plan = self.check_plan(pin, ledger, strict=bool(ledger.audit_pin))
@@ -278,7 +284,8 @@ class Audit:
             self.gap(str(exc), "Reconcile the evidence and request fresh independent review",
                      "The run cannot be certified")
         waiting = [{k: gap[k] for k in ("recommendation", "evidence", "risk")} for gap in self.attention]
-        return {"clean": not self.attention, "revision": self.revision, "landed": self.landed,
+        return {"clean": not self.attention, "certification": "blocked" if self.attention else "certified",
+                "revision": self.revision, "landed": self.landed,
                 "discarded": self.discarded, "attention": self.attention,
                 "decisions_waiting_on_you": waiting, "evidence_sha256": self.seal}
 

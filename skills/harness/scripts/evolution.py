@@ -164,7 +164,7 @@ class Ledger:
         self.plan: dict | None = None
         self.audit_pin: str | None = None
         self.clock: SessionClock | None = None
-        self.failures: list[tuple[str, str, str]] = []
+        self.findings: list[dict] = []
 
     def role_report(self) -> dict:
         roles: dict[str, dict] = {}
@@ -180,7 +180,8 @@ class Ledger:
                 if item.action == "done":
                     stats["finished"] += 1
                     stats["first_pass"] += not item.failures
-        for role, category, gate in self.failures:
+        for finding in self.findings:
+            role, category, gate = finding["role"], finding["class"], finding["gate"]
             if role:
                 stats = entry(role)
                 stats["failures"] += 1
@@ -206,7 +207,8 @@ class Ledger:
             "classes": {key: asdict(value) for key, value in self.classes.items()},
             "candidates": [key for key, p in self.classes.items() if p.state in ("repeated", "regressed")],
             "roles": self.role_report(),
-            "unattributed": sum(not role for role, _, _ in self.failures),
+            "findings": [dict(finding) for finding in self.findings],
+            "unattributed": sum(not finding["role"] for finding in self.findings),
             "briefs": self.brief_report(),
         }
         if self.audit_pin:
@@ -253,6 +255,7 @@ class Ledger:
                 in_progress.append({"item": key, "action": item.action})
         pending = [gate for gate in self.plan["gates"] if gate not in self.plan["approved"]]
         suggestion = in_progress[0]["item"] if in_progress else (runnable[0] if runnable else None)
+        complete = bool(active) and verified == len(active) and not pending
         report = {
             "planned": len(active),
             "total_planned": len(self.plan["items"]),
@@ -264,9 +267,12 @@ class Ledger:
             "pending_approvals": pending,
             "paused": paused,
             "escalated": escalated,
-            "milestone_complete": bool(active) and verified == len(active) and not pending,
+            "worklist_complete": complete,
+            "milestone_complete": None if self.audit_pin and complete else complete,
             "next": suggestion,
         }
+        if self.audit_pin:
+            report["certification"] = "not_checked"
         if self.clock:
             session = self.clock.report(now_ms())
             report["session"] = session
@@ -486,7 +492,11 @@ class Ledger:
             category = event["category"]
             item.fail(category, event["evidence"], event.get("attempt"))
             self.gates[event["gate"]] += 1
-            self.failures.append((event.get("role") or item.role, category, event["gate"]))
+            self.findings.append({
+                "item": key, "role": event.get("role") or item.role or None, "gate": event["gate"],
+                "class": category, "attempt": event.get("attempt"), "evidence": event["evidence"],
+                "route": item.failure_rounds[item.current_round][category],
+            })
             self.classes.setdefault(category, Pattern()).observe(key)
         elif op == "finish":
             self.check_finish(event)

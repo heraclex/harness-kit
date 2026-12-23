@@ -98,8 +98,10 @@ free text. The reviewer must reconcile prose, superseded rows and omissions too.
 
 ## 3. Review and close
 
-Pause writers. Independently verify a clean, final revision and use the **original**
-plan pin. The helper trusts these two caller inputs; it does not infer Git state.
+Confirm writers have stopped and, if using the [supervised clock](evolution-loop.md),
+record `session-stop` before review. Require `next.worklist_complete: true`.
+Independently verify a clean, final revision and use the last owner-approved plan
+pin. The helper trusts these two caller inputs; it does not infer Git state.
 
 ```sh
 python3 scripts/audit.py --revision "$(git rev-parse HEAD)" --plan-sha256 "$APPROVED_PIN"
@@ -120,11 +122,15 @@ Only after independent approval does the lead save the returned attestation as
 {"reviewer":"REVIEWER_ID","checked_originals":true,"revision":"HEAD_REVISION","verdict":"approve","evidence_sha256":"REVIEWED_DIGEST"}
 ```
 
-Rerun the same command. Exit 0 requires current evidence and review. The JSON
+Rerun the same command. Only exit 0 with `certification: "certified"` and
+`clean: true` establishes certification for this revision and packet. A missing
+or stale review leaves `certification: "blocked"` even after delivery. The JSON
 brief lists `landed` (certified items, not a merge), `discarded` row pointers,
 `attention`, and `decisions_waiting_on_you` with evidence, recommendation and risk.
-Any changed input invalidates the reviewed packet. Recheck `evolution.py next`;
-neither check grants permission to publish, deploy or start another milestone.
+Use `attention` for unresolved audit gaps and `status.findings` for recorded
+task failures. Any changed input invalidates the reviewed packet. `next` always
+reports `certification: "not_checked"` after preflight: it never caches sign-off.
+Neither check grants permission to publish, deploy or start another milestone.
 
 **On a gap**, stay supervised. Only the lead appends a superseding row, for example:
 

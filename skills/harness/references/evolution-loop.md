@@ -55,9 +55,11 @@ python3 scripts/evolution.py plan M1-7 M1-8 --gate release-ok --needs M1-8=M1-7,
   already-approved gates are refused.
 - `next` is read-only. It reports `runnable`, `blocked` (item to unmet deps),
   `pending_approvals`, `paused`, `escalated`, a suggested `next` item and
-  `dropped` alongside `milestone_complete`. That flag is `true` only when at least
-  one item remains active, every active item is verified and every declared gate is
-  approved. Never declare the run done from prose or an empty in-progress list.
+  `dropped`. `worklist_complete` requires at least one active item, every active
+  item verified and every declared gate approved. Without preflight,
+  `milestone_complete` keeps that same meaning. After preflight it is `false`
+  until delivery, then `null`: `next` and the viewer do not check certification.
+  Require a fresh [closing audit](run-audit.md), not a cached result.
   Ledgers without a plan behave as before; an older helper stops with an upgrade
   message on `plan`/`approve`/`drop` events.
 
@@ -137,7 +139,11 @@ attempt produces multiple reports or a report path may be reused.
 
 `--gate` is the detector that caught the defect; `--role` is the producer that caused
 it (default: the item's `start --role`). Without a role, the failure counts as
-`unattributed`. `status.roles` gives each role's failures by class, `caught_by` gate
+`unattributed`. `status.findings` keeps one entry per recorded failure, even
+after a successful retry: item, producer `role`, detector `gate`, `class`, explicit
+`attempt`, evidence and the route for that class. Missing roles and attempt IDs
+are `null`. Follow the item's current `action`, not a historical finding's route.
+`status.roles` gives each role's failures by class, `caught_by` gate
 counts, items owned, finished and first-pass finishes. `status.briefs` shows each
 role's active rules and the `dropped` rule keys beyond the five-rule limit: review
 them and promote or retire, so lessons never disappear silently.
@@ -173,8 +179,8 @@ The helper checks nonblank evidence and executes the exact argv (no shell, 600 s
 timeout); reviewers verify the evidence and that the gate itself was not weakened.
 A nonzero exit leaves `classify`: use `fail` before retrying. A launch error or
 timeout is not success; pause and investigate. Continue only with authorized items.
-The run is complete only when every planned item is verified and required approvals
-are present, never merely because the current list of started items is empty.
+Check `next.worklist_complete` and any required audit, never just an empty list of
+started items.
 
 ## Decision trail
 

@@ -227,6 +227,9 @@ def build_state(root: Path) -> dict:
                       for key in nxt["escalated"]]
         attention += [{"kind": "approval", "item": gate, "detail": "pending approval"}
                       for gate in nxt["pending_approvals"]]
+        if nxt.get("certification") == "not_checked" and nxt["worklist_complete"]:
+            attention.append({"kind": "audit", "item": "",
+                              "detail": "Worklist complete. Check the current independent audit for certification."})
     else:
         for key, item in status["items"].items():
             if item["action"] == "paused":
@@ -430,8 +433,13 @@ function render(s) {
 
   const wl = reset("worklist"), n = s.next;
   if (!n) el("div", "No plan recorded.", "mut", wl); else {
-    el("div", n.verified + "/" + n.planned + " verified · milestone_complete: " + n.milestone_complete +
+    const completion = n.certification === "not_checked" ?
+      "worklist_complete: " + n.worklist_complete + " · certification not checked by viewer" :
+      "milestone_complete: " + n.milestone_complete;
+    el("div", n.verified + "/" + n.planned + " verified · " + completion +
       (n.next ? " · next: " + n.next : ""), n.milestone_complete ? "ok" : "warn", wl);
+    if (n.session) el("div", "Lead: " + (n.session.owner || "stopped") +
+      " · remaining at last refresh: " + n.session.remaining_seconds + " s", "mut", wl);
     const plan = s.ledger.plan, rows = plan.items.map(k => {
       const it = s.ledger.items[k], unmet = n.blocked[k], dropped = plan.dropped[k];
       return {cells: [k, dropped ? "dropped" : it ? it.action : (unmet ? "blocked" : "runnable"),
