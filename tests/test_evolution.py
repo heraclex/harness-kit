@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/harness/scripts/evolution.py"
 CHECK = (sys.executable, "check.py")
@@ -342,6 +343,70 @@ class EvolutionTests(unittest.TestCase):
         self.assertFalse(report["milestone_complete"])
         self.cli("approve", "release", "--decision", "ship it")
         self.assertTrue(self.cli("next")["milestone_complete"])
+
+    @unittest.skipUnless(os.name == "posix", "session ownership requires file locking")
+    def test_session_handoff_fences_stale_writers_across_processes(self):
+        self.cli("plan", "A")
+        self.cli("--session", "first", "session-start", "--budget-seconds", "300")
+        self.cli("--session", "first", "start", "A", "--", *CHECK)
+        self.cli("--session", "first", "fail", "A", "--gate", "qa", "--class", "lost",
+                 "--evidence", "repro")
+        before = self.log.read_bytes()
+        self.cli("--session", "second", "session-start", error="already active")
+        self.cli("--session", "second", "session-stop", "--note", "take over", error="active session")
+        self.finish("A", error="active session")
+        self.assertEqual(self.log.read_bytes(), before)
+        self.cli("--session", "first", "session-stop", "--note", "tree clean; retry A")
+        self.assertIsNone(self.cli("next")["next"])
+        self.cli("--session", "second", "session-start", "--budget-seconds", "600", error="frozen")
+        self.cli("--session", "first", "session-start", error="already used")
+        self.cli("--session", "second", "session-start")
+        self.cli("--session", "first", "pause", "A", "--reason", "stale", error="active session")
+        state = self.cli("status")
+        self.assertEqual(state["session"]["handoff"], "tree clean; retry A")
+        self.assertEqual(state["items"]["A"]["attempts"], {"lost": 1})
+        self.cli("--session", "second", "finish", "A", "--evidence", "checked", "--", *CHECK)
+        self.cli("--session", "second", "session-stop", "--note", "ready for review")
+        self.assertTrue(self.cli("next")["milestone_complete"])
+
+    def test_clock_charges_only_open_intervals_and_refuses_budget_reset(self):
+        ledger = evolution.Ledger()
+        ledger.apply({"op": "plan", "items": ["A"]})
+        with self.assertRaisesRegex(ValueError, "positive"):
+            ledger.apply({"op": "session-start", "session": "one", "at_ms": 0, "budget_seconds": 0})
+        ledger.apply({"op": "session-start", "session": "one", "at_ms": 1000, "budget_seconds": 5})
+        ledger.apply({"op": "session-stop", "session": "one", "at_ms": 2500, "note": "wait"})
+        ledger.apply({"op": "session-start", "session": "two", "at_ms": 50000})
+        work = {"op": "start", "item": "A", "check": list(CHECK), "session": "two"}
+        with self.assertRaisesRegex(ValueError, "backwards"):
+            ledger.apply({**work, "at_ms": 49999})
+        with self.assertRaisesRegex(ValueError, "exhausted"):
+            ledger.apply({**work, "at_ms": 53500})
+        ledger.apply({"op": "session-stop", "session": "two", "at_ms": 53600, "note": "stop"})
+        state = ledger.status()["session"]
+        self.assertEqual((state["active_seconds"], state["remaining_seconds"]), (5.1, 0))
+        with self.assertRaisesRegex(ValueError, "exhausted"):
+            ledger.apply({"op": "session-start", "session": "three", "at_ms": 60000})
+
+    def test_expired_or_late_check_cannot_finish(self):
+        ledger = evolution.Ledger()
+        ledger.apply({"op": "plan", "items": ["A"]})
+        ledger.apply({"op": "session-start", "session": "lead", "at_ms": 1000, "budget_seconds": 1})
+        ledger.apply({"op": "start", "session": "lead", "item": "A", "check": list(CHECK), "at_ms": 1001})
+        finish = {"op": "finish", "session": "lead", "item": "A", "check": list(CHECK), "evidence": "QA"}
+        with patch.object(evolution, "LOG", self.log), patch.object(evolution, "run_check") as check:
+            check.return_value.returncode = 0
+            with patch.object(evolution, "now_ms", return_value=2000):
+                self.assertIsNone(ledger.next_report()["next"])
+                with self.assertRaisesRegex(ValueError, "exhausted"):
+                    evolution.execute(ledger, finish.copy())
+                check.assert_not_called()
+            with patch.object(evolution, "now_ms", side_effect=[1999, 2000]):
+                with self.assertRaisesRegex(ValueError, "exhausted"):
+                    evolution.execute(ledger, finish.copy())
+                check.assert_called_once()
+        self.assertFalse(self.log.exists())
+        self.assertEqual(ledger.items["A"].action, "build")
 
     def test_drop_preserves_decisions_dependencies_and_requires_nonempty_completion(self):
         self.cli("plan", "A", "B", "C", "--gate", "owner", "--needs", "B=A")

@@ -61,6 +61,37 @@ python3 scripts/evolution.py plan M1-7 M1-8 --gate release-ok --needs M1-8=M1-7,
   Ledgers without a plan behave as before; an older helper stops with an upgrade
   message on `plan`/`approve`/`drop` events.
 
+## Optional supervised clock and handoff
+
+On POSIX hosts with file locking, opt in after `plan` (and any preflight), before
+the first item. Use a unique lowercase slug for each lead session. Supply
+`--session ID` **before** every ledger write, including `approve`, `pause` and
+`finish`. Read commands need no ID.
+
+```sh
+python3 scripts/evolution.py --session first session-start --budget-seconds 3600
+python3 scripts/evolution.py --session first start M1-7 --role builder -- python3 scripts/verify.py
+python3 scripts/evolution.py --session first pause M1-7 --reason "waiting for owner"
+python3 scripts/evolution.py --session first session-stop --note "M1-7 paused; see _workspace/handoff-7.txt"
+python3 scripts/evolution.py status
+python3 scripts/evolution.py --session second session-start
+```
+
+The first session freezes the active budget. `status.session` and `next.session`
+report the owner, last handoff, active and remaining seconds. Cost is `null`
+(unknown). An open interval counts until `session-stop`, even across a crash.
+An item pause does not stop the clock. Stop the session before a long approval
+wait and before final review. No new work is suggested between sessions or at
+exhaustion. After exhaustion only the active session can record its stop; never
+reset the clock by starting a new session. A check that returns too late cannot
+close an item. This is accounting, not a process supervisor or billing limit.
+
+The ID guards ledger writes, not identity, worker files or the decision trail.
+Stop and confirm all previous writers are inactive before recording the handoff.
+If a lead disappears, obtain owner confirmation before using its ID to record a
+stop; retain the elapsed interval and never silently take over. On hosts without
+locking use the manual single-lead protocol and record timing separately.
+
 ## Step 0: start or recover
 
 1. Run `python3 scripts/evolution.py status` and reconcile the plan, working tree,
