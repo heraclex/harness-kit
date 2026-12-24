@@ -265,11 +265,14 @@ The program stops with `review-rejected` in three cases:
 - the fixer fails (times out, cannot start) or breaks a rule above;
 - the fixer changes nothing.
 
-A failed fixer is recorded against the revision it left. So later wakes repeat the
-stop before they pay for a runner, a reviewer or another fixer. The owner then
-does one of these:
+A failed fixer blocks every revision it could leave the owner on: the rejected
+one, the HEAD the fixer left and the tip of `epic/<id>`. So later wakes repeat the
+stop before they pay for a runner, a reviewer or another fixer, even after the
+owner checks the epic branch out again or resets it to the rejected revision. The
+owner then does one of these:
 - commits a fix on top and wakes;
-- runs `retry --decision` to try the next round;
+- runs `retry --decision` to try the next round, or to keep the fixer's commits
+  after moving `epic/<id>` to them;
 - re-freezes.
 
 Every dispatch counts as a round, including one that a hold or a signal ended. So

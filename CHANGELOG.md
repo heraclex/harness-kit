@@ -11,7 +11,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   tree clean). The new revision is re-verified by the runner, the cumulative
   acceptance and the audit, then reviewed by a fresh reviewer. The program stops
   with `review-rejected` after N paid fix workers, or as soon as a fixer fails,
-  breaks a rule or changes nothing; a failed fixer is paid for once. Every round
+  breaks a rule or changes nothing; a failed fixer is paid for once, even when the
+  owner checks the epic branch out again or resets it. Every round
   is a `fix` record in the journal, listed in the closing brief, the pull request
   body and the viewer's fixer lane.
 - Manage this repository's development environment with uv: add `pyproject.toml`

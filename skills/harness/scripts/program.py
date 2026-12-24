@@ -425,6 +425,13 @@ class Program:
         if self.journal.current(failed):
             raise Stop(failed["action"], failed["reason"])
 
+    def fixer_blocked(self, key: str, head: str) -> None:
+        for failed in reversed(self.journal.records):
+            if (failed["kind"] == "failed" and failed["epic"] == key
+                    and failed["role"] == "fixer" and self.journal.current(failed)
+                    and head in failed["blocks"]):
+                raise Stop(failed["action"], failed["reason"])
+
     def run_worker(self, epic: dict, role: str, prompt: str, report: Path,
                    commits: bool = False) -> dict:
         """Launch one worker and charge its time. A read-only worker must leave the
@@ -694,7 +701,7 @@ class Program:
         key = epic["id"]
         while True:
             self.on_branch(key)
-            self.blocked(key, "fixer", git("rev-parse", "HEAD").strip())
+            self.fixer_blocked(key, git("rev-parse", "HEAD").strip())
             self.check_gates(epic)
             self.run_runner(epic)
             revision = git("rev-parse", "HEAD").strip()
@@ -832,10 +839,14 @@ class Program:
         if problem:
             reason = (f"{rejected}; the fixer (round {number} of {rounds}) {problem}; commit "
                       "fixes to review again")
-            # Keyed on the revision the fixer left: the next wake stops here before it pays
-            # for anything, until the owner commits on top, retries or re-freezes.
-            self.journal.append("failed", epic=key, role="fixer", attempt=head, action=action,
-                                reason=reason)
+            # Blocks every revision the owner could be left on: the rejected one (a checkout
+            # or reset back to it), the fixer's HEAD and the epic branch tip. Only a new
+            # commit on top, a retry or a re-freeze pays for anything else.
+            branch = self.journal.last("start", epic=key)["branch"]
+            tip = git("rev-parse", "--verify", "-q", f"refs/heads/{branch}", check=False).strip()
+            blocks = sorted({revision, head, tip} - {""})
+            self.journal.append("failed", epic=key, role="fixer", attempt=head, blocks=blocks,
+                                action=action, reason=reason)
             raise Stop(action, reason)
 
     def fix_rounds(self, key: str) -> list[str]:

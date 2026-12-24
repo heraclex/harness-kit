@@ -43,6 +43,8 @@ elif role == "fixer":
         stream.write(prompt + "\\n")
     if (control / "fixer-edits-gate").exists():
         Path("check.py").write_text(Path("check.py").read_text() + "# looser\\n")
+    if (control / "fixer-leaves-branch").exists():
+        subprocess.run(["git", "checkout", "-q", "-b", f"side-{time.time_ns()}"], check=True)
     with Path("fixes.txt").open("a") as stream:
         stream.write("fixed\\n")
     subprocess.run(["git", "add", "-A"], check=True)
@@ -350,6 +352,23 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(self.program("wake", expect=3)["reason"], result["reason"])
         self.assertEqual((self.snapshot(), self.calls()), (before, calls))
         self.assertEqual(self.roles().count("fixer"), 1)
+
+    def test_putting_the_branch_back_after_a_failed_fixer_pays_for_nothing(self):
+        self.roadmap(review_rounds=2)
+        self.program("freeze")
+        (self.control / "reject-E01").write_text("")
+        (self.control / "fixer-leaves-branch").write_text("")
+        result = self.program("wake", expect=3)
+        self.assertIn("the fixer (round 1 of 2) left epic/E01", result["reason"])
+        self.assertEqual(self.program("wake", expect=3)["action"], "inconsistent")
+        self.git("checkout", "-q", "epic/E01")
+        kinds, calls = self.kinds(), self.calls()
+        self.assertEqual(self.program("wake", expect=3)["reason"], result["reason"])
+        self.assertEqual((self.kinds(), self.calls()), (kinds + ["stop"], calls))
+        self.program("retry", "--decision", "try the next round")
+        self.assertIn("the fixer (round 2 of 2) left epic/E01",
+                      self.program("wake", expect=3)["reason"])
+        self.assertEqual(self.roles().count("fixer"), 2)
 
     def test_budget_exhaustion_stops_cleanly(self):
         self.roadmap(budget_seconds=2)
