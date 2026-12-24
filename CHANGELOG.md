@@ -4,6 +4,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
 - Redesign the read-only viewer (`visualizer.py`) as a professional, responsive
   agent-team view with no dependencies: a sticky bar with scope picker, system,
   light or dark theme and alerts; key figures; a team graph with an agent list;
