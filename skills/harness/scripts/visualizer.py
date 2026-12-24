@@ -15,6 +15,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -173,7 +174,8 @@ class LedgerCursor:
         self.advance(count)
         events = self.parsed["events"]
         whole = count >= len(events)  # parse problems sit after the last parsed event
-        error = self.error or (self.parsed["error"] if whole else None)
+        failed = self.error if count > self.applied else None  # the failing event is outside a shorter prefix
+        error = failed or (self.parsed["error"] if whole else None)
         ledger, applied = self.ledger, self.applied
         try:
             status, nxt = report_at(ledger, at)
@@ -575,14 +577,20 @@ def page(bundle: dict | None = None) -> str:
 
 def export(root: Path, out: Path, force: bool = False) -> Path:
     root, out = Path(root), Path(out)
-    if inside(out if out.exists() else out.parent, root / WORKSPACE):
+    workspace = root / WORKSPACE
+    if inside(out.parent, workspace) or inside(out, workspace):
         raise ValueError("write the export outside _workspace/: the viewer never writes there")
-    if out.exists() and not force:
+    if os.path.lexists(out) and not force:
         raise FileExistsError(f"{out} exists; pass --force to replace it")
     text = page(replay_bundle(Sources(root)))
-    temp = out.with_name(f".{out.name}.{os.getpid()}.tmp")
-    temp.write_text(text, encoding="utf-8")
-    os.replace(temp, out)
+    handle, temp = tempfile.mkstemp(prefix=f".{out.name}.", suffix=".tmp", dir=out.parent)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        os.replace(temp, out)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
     return out
 
 

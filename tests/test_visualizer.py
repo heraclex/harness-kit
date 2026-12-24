@@ -293,6 +293,35 @@ class ReplayTests(unittest.TestCase):
                 visualizer.export(self.root, self.root / target)
         self.assertEqual(snapshot(self.root), before)
 
+    def test_export_follows_no_symlinks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            victim, shared = Path(tmp) / "victim.txt", Path(tmp) / "shared"
+            victim.write_text("victim")
+            shared.mkdir()
+            (shared / f".replay.html.{os.getpid()}.tmp").symlink_to(victim)
+            out = visualizer.export(self.root, shared / "replay.html")
+            self.assertEqual((victim.read_text(), out.is_symlink()), ("victim", False))
+            self.assertEqual(out.stat().st_mode & 0o777, 0o600)
+            link = self.root / "_workspace/link.html"
+            link.symlink_to(victim)
+            with self.assertRaises(ValueError):
+                visualizer.export(self.root, link, force=True)
+            self.assertEqual((link.is_symlink(), victim.read_text()), (True, "victim"))
+            link.unlink()
+
+    def test_ledger_error_shows_only_from_its_own_moment(self):
+        write_ledger(self.root, [dict(PLAN, items=["b"], gates=[], at_ms=T0 + 950),
+                                 {"op": "start", "item": "b", "check": CHECK, "at_ms": T0 + 960},
+                                 {"op": "finish", "item": "b", "check": CHECK, "exit": 0, "evidence": "",
+                                  "at_ms": T0 + 1200}])
+        src = visualizer.Sources(self.root)
+        self.assertEqual(visualizer.state_at(src)["ledger_error"]["line"], 3)
+        before = visualizer.state_at(src, T0 + 1100)
+        self.assertIsNone(before["ledger_error"])
+        self.assertNotIn("ledger_error", [a["kind"] for a in before["attention"]])
+        errors = [frame_of(visualizer.replay_bundle(src), n)["ledger_error"] for n in (-2, -1)]
+        self.assertEqual((errors[0], errors[1]["line"]), (None, 3))
+
 
 class FileTests(unittest.TestCase):
     def setUp(self):

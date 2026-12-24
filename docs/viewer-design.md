@@ -76,6 +76,8 @@ At 375 px the page does not scroll sideways; wide tables scroll inside their car
 - **Export:** `visualizer.py export --out FILE` embeds the same replay, gzipped,
   in the page with a Content Security Policy that blocks every network request.
   The live-only controls (go live, scope, alerts, workspace files) are hidden.
+  The file is private (`0600`) and is refused in, or through a link into,
+  `_workspace/`.
 - **Alerts:** a new attention item is announced to screen readers and counted in
   the title. Desktop notifications are opt-in and only for items that appear
   after the page loaded.

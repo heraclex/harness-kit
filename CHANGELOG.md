@@ -32,6 +32,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Real-capture fixes found before release: the team graph put every agent outside
   the owner's team in one column, and hook events without an item were grouped
   under "Program".
+- Review fixes found before release: a ledger error no longer shows in replay
+  frames from before the bad event, and the export follows no symlinks; it is
+  written through a private (`0600`) temporary file.
+
 ## [0.3.0] - 2026-12-23
 
 - Add the opt-in M2d multi-epic program runner (`program.py`). It is driven by an
