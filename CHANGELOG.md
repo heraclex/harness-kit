@@ -4,6 +4,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add program review rounds (#107). With the optional roadmap setting
+  `review_rounds: N` (default 0, unchanged behaviour), a reviewer rejection runs a
+  fix worker on `epic/<id>` with the findings as data, under the runner's rules (no
+  push, no history rewrite, no gate or `_workspace/` edits, commit and leave the
+  tree clean). The new revision is re-verified by the runner, the cumulative
+  acceptance and the audit, then reviewed by a fresh reviewer. The program stops
+  with `review-rejected` after N paid fix workers, or as soon as a fixer fails,
+  breaks a rule or changes nothing; a failed fixer is paid for once. Every round
+  is a `fix` record in the journal, listed in the closing brief, the pull request
+  body and the viewer's fixer lane.
 - Manage this repository's development environment with uv: add `pyproject.toml`
   and `uv.lock` (no dependencies), ignore `.venv/`, and run the tests with
   `uv run`. The bundled scripts remain standard-library only and need no install.

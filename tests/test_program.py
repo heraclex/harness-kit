@@ -31,8 +31,23 @@ elif role == "reviewer":
     if (control / f"silent-{item}").exists():
         raise SystemExit(0)
     reject = (control / f"reject-{item}").exists()
+    times = control / f"reject-times-{item}"
+    if times.exists():
+        left = int(times.read_text())
+        times.write_text(str(left - 1))
+        reject = left > 0
     write({"verdict": "reject" if reject else "approve", "checked_originals": True,
            "summary": f"{item} reviewed", "findings": ["weak test"] if reject else []})
+elif role == "fixer":
+    with (control / "fixer-prompts.log").open("a") as stream:
+        stream.write(prompt + "\\n")
+    if (control / "fixer-edits-gate").exists():
+        Path("check.py").write_text(Path("check.py").read_text() + "# looser\\n")
+    with Path("fixes.txt").open("a") as stream:
+        stream.write("fixed\\n")
+    subprocess.run(["git", "add", "-A"], check=True)
+    subprocess.run(["git", "commit", "-q", "-m", f"{item}: address review"], check=True)
+    write({"summary": "strengthened the weak test", "addressed": ["weak test"]})
 else:
     if (control / "slow-implementer").exists():
         time.sleep(30)
@@ -268,6 +283,74 @@ class ProgramTests(unittest.TestCase):
         self.git("commit", "-q", "-m", "address review")
         self.assertEqual(self.program("wake")["action"], "complete")
 
+    def roles(self, epic="E01"):
+        return [role for key, role in map(str.split, self.calls())
+                if key.split("-")[0] == epic]
+
+    def test_a_fix_round_turns_a_rejection_into_a_merge_without_the_owner(self):
+        self.roadmap(review_rounds=2)
+        self.program("freeze")
+        (self.control / "reject-times-E01").write_text("1")
+        result = self.program("wake")
+        self.assertEqual(result["action"], "complete", result)
+        self.assertEqual(self.roles(), ["planner", "implementer", "reviewer", "fixer",
+                                        "reviewer"])
+        self.assertIn("- weak test", (self.control / "fixer-prompts.log").read_text())
+        journal = [r for r in self.journal() if r.get("epic") == "E01"]
+        rejected, approved = [r for r in journal if r["kind"] == "review"]
+        (fix,) = [r for r in journal if r["kind"] == "fix"]
+        self.assertEqual((rejected["approved"], approved["approved"]), (False, True))
+        self.assertEqual((fix["round"], fix["review"], fix["revision"], fix["findings"]),
+                         (1, rejected["id"], rejected["revision"], ["weak test"]))
+        # The fixed revision is accepted, audited and reviewed afresh before it is certified.
+        certified = next(r for r in journal if r["kind"] == "certified")
+        self.assertEqual((approved["revision"], certified["revision"]), (fix["fixed"],) * 2)
+        self.assertTrue(any(r["kind"] == "accept" and r["revision"] == fix["fixed"]
+                            and r["passed"] for r in journal))
+        self.assertTrue(any(r["kind"] == "spend" and r["role"] == "fixer" for r in journal))
+        body = (self.root / "_workspace/program/E01/pr.md").read_text()
+        self.assertIn("### Review rounds (1 before approval)", body)
+        self.assertIn(f"- Round 1: rejected `{fix['revision'][:12]}` with 1 finding(s); the "
+                      f"fixer committed `{fix['fixed'][:12]}`", body)
+        self.assertIn("strengthened the weak test", body)
+
+    def test_review_rounds_stop_after_the_last_paid_fixer(self):
+        self.roadmap(review_rounds=2)
+        self.program("freeze")
+        (self.control / "reject-E01").write_text("")
+        result = self.program("wake", expect=3)
+        self.assertEqual(result["action"], "review-rejected", result)
+        self.assertIn("2 of 2 fix rounds used", result["reason"])
+        self.assertEqual(self.roles(), ["planner", "implementer", "reviewer", "fixer",
+                                        "reviewer", "fixer", "reviewer"])
+        fixes = [r for r in self.journal() if r["kind"] == "fix"]
+        self.assertEqual([(r["round"], bool(r["fixed"])) for r in fixes], [(1, True), (2, True)])
+        reviews = [r["revision"] for r in self.journal() if r["kind"] == "review"]
+        self.assertEqual(len(set(reviews)), 3)
+        self.assertIn("Review rounds (2 of 2):",
+                      (self.root / "_workspace/program/brief.md").read_text())
+        before, calls = self.snapshot(), self.calls()
+        self.assertEqual(self.program("wake", expect=3)["reason"], result["reason"])
+        self.assertEqual((self.snapshot(), self.calls()), (before, calls))
+        self.assertFalse((self.control / "published.log").exists())
+
+    def test_a_fixer_that_breaks_the_rules_stops_before_anything_else_is_paid(self):
+        self.roadmap(review_rounds=2)
+        self.program("freeze")
+        (self.control / "reject-E01").write_text("")
+        (self.control / "fixer-edits-gate").write_text("")
+        result = self.program("wake", expect=3)
+        self.assertEqual(result["action"], "review-rejected", result)
+        self.assertIn("the fixer (round 1 of 2) edited protected files: check.py",
+                      result["reason"])
+        fix = next(r for r in self.journal() if r["kind"] == "fix")
+        self.assertEqual((fix["fixed"], fix["problem"]),
+                         (None, "edited protected files: check.py"))
+        before, calls = self.snapshot(), self.calls()
+        self.assertEqual(self.program("wake", expect=3)["reason"], result["reason"])
+        self.assertEqual((self.snapshot(), self.calls()), (before, calls))
+        self.assertEqual(self.roles().count("fixer"), 1)
+
     def test_budget_exhaustion_stops_cleanly(self):
         self.roadmap(budget_seconds=2)
         self.program("freeze")
@@ -324,6 +407,8 @@ class ProgramTests(unittest.TestCase):
              "protected acceptance file"),
             ({"epics": [{**roadmap["epics"][0], "gate_files": ["missing.py"]}]}, "commit"),
             ({"epics": roadmap["epics"][::-1]}, "earlier epics"),
+            ({"review_rounds": True}, "review_rounds"),
+            ({"review_rounds": -1}, "review_rounds"),
         ]
         for change, message in cases:
             broken = {**roadmap, **change}

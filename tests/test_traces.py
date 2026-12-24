@@ -234,7 +234,9 @@ class AdapterTests(Workspace):
              "summary": "missing tests"},
             {"id": "p5", "at_ms": 5000, "kind": "spend", "epic": "E01", "role": "reviewer",
              "seconds": 1.5, "outcome": "ok", "exit": 0},
-            {"id": "p6", "at_ms": 9000, "kind": "stop", "epic": "E01", "action": "needs-owner",
+            {"id": "p6", "at_ms": 5500, "kind": "fix", "epic": "E01", "round": 1,
+             "fixed": "0123456789abcdef", "summary": "added the missing tests", "problem": None},
+            {"id": "p7", "at_ms": 9000, "kind": "stop", "epic": "E01", "action": "needs-owner",
              "reason": "password = hunter2"}])
         self.write("program/E01/state/runner/journal.jsonl", [
             {"at_ms": 2500, "kind": "wake", "session": "runner-7"},
@@ -257,8 +259,12 @@ class AdapterTests(Workspace):
         events = data["events"]
         self.assertEqual([e["t"] for e in events], sorted(e["t"] for e in events))
         by = {(e["src"], e["n"]): e for e in events}
-        self.assertEqual(by[("program/journal.jsonl", 6)]["event"], "human.needed")
+        self.assertEqual(by[("program/journal.jsonl", 7)]["event"], "human.needed")
         self.assertEqual(by[("program/journal.jsonl", 5)]["round"], 2)  # after the rejected review
+        fix = by[("program/journal.jsonl", 6)]
+        self.assertEqual((fix["event"], fix["from"], fix["kind"], fix["round"], fix["summary"]),
+                         ("artifact.written", "fixer", "fixed", 2,
+                          "committed 0123456789ab: added the missing tests"))
         self.assertEqual(by[("program/E01/state/runner/journal.jsonl", 4)]["from"], "implementer")
         self.assertEqual(by[("program/E01/state/runner/journal.jsonl", 4)]["round"], 2)
         self.assertEqual(by[("program/E01/state/runner/journal.jsonl", 1)]["run_id"], "runner-7")
@@ -271,7 +277,7 @@ class AdapterTests(Workspace):
         text = json.dumps(data["events"])
         self.assertNotIn("hunter2", text)
         self.assertNotIn("abc123", text)
-        self.assertEqual(len(data["program"]), 6)
+        self.assertEqual(len(data["program"]), 7)
 
     def test_team_spans_edges_and_statuses(self):
         def event(t, name, actor, to=None, **extra):
