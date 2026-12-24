@@ -271,9 +271,35 @@ exclusive `--expect-contains` when tools prefix diagnostics (for example with
 `file:line:`); either mode rejects traceback output. The bad run must exit 1–125
 with the expected diagnostic; the fixed run must exit 0 without it. The helper
 records the enforcer and removes the rule from briefs. A later recurrence is
-`regressed`, not success. Test runners such as unittest and pytest print tracebacks
-for failing assertions, so they cannot be promoted directly yet; wrap the check in a
-script that prints the diagnostic without a traceback.
+`regressed`, not success. Test runners print a traceback for every failing assertion,
+so their output is never trusted as evidence. To promote one `unittest.TestCase`
+method (pytest also runs these), add `--unittest` and give exactly
+`INTERPRETER -m unittest MODULE.CLASS.METHOD`, with `MODULE` the `--enforcer` file:
+
+```sh
+python3 scripts/evolution.py promote contract-shape --bad _workspace/bad-7 --unittest \
+  --enforcer tests/test_shape.py --expect-contains "missing wrapper" \
+  -- python3 -m unittest tests.test_shape.ShapeTests.test_wrapper
+```
+
+The helper runs that one test through its own runner, which reports facts on a line
+tagged with a fresh nonce, so nothing the test prints can pass as the result. On the
+bad fixture it requires exactly one failure: an `AssertionError` raised through the
+test body, whose message (not the output) matches the expectation. Errors, setUp,
+tearDown or cleanup failures, skips, expected failures, exceptions escaping a
+thread and exits after the report are refused. The project must give exactly one
+success and nothing else, and the recorded command must exit 1, then 0. So that the
+proof is about the `def` a reviewer reads, the method must be the one `def` in a
+class statement bound once in the enforcer: not inherited, redefined, reassigned or
+replaced later. Decorators must keep a `functools.wraps` chain back to it, and the
+body must run, optionally in a worker thread the test joins. Classes overriding
+unittest's run machinery or modifying unittest during the run are refused. The
+runner shares the test's process, so a test that deliberately inspects or patches it
+can forge these facts; the recorded command must still tell the trees apart, and
+reviewing the enforcer diff remains the guard. The interpreter runs as given, so it
+must be a real Python. `assertEqual` on strings appends a diff to the message; prefer
+`--expect-contains`. Plain pytest functions and commands are out of scope: use a
+`TestCase` method or a script that prints the diagnostic without a traceback.
 
 If only judgment can help, use `lesson contract-shape --role builder --rule "..."` with
 one trigger and action (200 characters max). Never replace a broken check with prose.
