@@ -74,7 +74,7 @@ Pilot data.
 | **v0.1.0** | Self-driving, one epic | **M2c** wake-up runner, observation mode first | Unattended single-epic pilot passes the M3b audit | [milestone](https://github.com/heraclex/harness-kit/milestone/10), #87, #92 |
 | **v0.2.0** | Learn | **M4a**, **M4b**, **M1c** | Mining deduplicates; a seeded skill regression fails worktree probes | [milestone](https://github.com/heraclex/harness-kit/milestone/11), #94, #99 |
 | **v0.3.0** | Program | **M2d** multi-epic runner | One real multi-epic run, each epic merged through its own PR | [milestone](https://github.com/heraclex/harness-kit/milestone/12), #101, #108 |
-| **v0.4.0** | Live view | **M7b**, **M7c**, professional responsive viewer | Concurrent trace shards merge without loss; replay reproduces state | [milestone](https://github.com/heraclex/harness-kit/milestone/13), #17, #111 |
+| **v0.4.0** | Live view | **M7b**, **M7c**, professional responsive viewer | Concurrent trace shards merge without loss; replay reproduces state | [milestone](https://github.com/heraclex/harness-kit/milestone/13), #17, #111, #112 |
 | **Later** | Decide from data | **M5**, **M6** | Only if Pilot data shows a need | — |
 
 `1.0.0` is reserved for after v0.3.0 has completed a real multi-epic program.
