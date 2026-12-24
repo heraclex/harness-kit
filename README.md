@@ -1,7 +1,7 @@
 # harness-kit
 
 <p>
-  <img src="https://img.shields.io/badge/Version-0.4.0-brightgreen.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.5.0-brightgreen.svg" alt="Version">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License"></a>
   <img src="https://img.shields.io/badge/Claude_Code-Plugin-purple.svg" alt="Claude Code Plugin">
   <img src="https://img.shields.io/badge/VS_Code-Copilot-007ACC.svg" alt="VS Code Copilot">
@@ -204,6 +204,9 @@ For each epic, the program:
 - certifies the epic with the audit and an independent reviewer;
 - opens one pull request per epic.
 
+With the optional `review_rounds: N`, a rejected review runs up to `N` fix workers;
+each new revision is verified, audited and reviewed again by a fresh reviewer.
+
 `human-gate` epics wait for the owner to merge. `auto` epics merge through the
 owner's merge command. The program never pushes the base branch, and stops at the
 budget cap or a due consolidation pass with a closing brief.
@@ -306,7 +309,8 @@ your-project/
 The [adoption plan](PLAN_V1.md) builds on the blind evaluation runner, frozen
 worklist, decision trail and read-only viewer. The unattended wake-up runner
 (v0.1.0), evolution mining and worktree evaluations (v0.2.0), the multi-epic
-program runner (v0.3.0) and the live team view with replay (v0.4.0) are released;
+program runner (v0.3.0), the live team view with replay (v0.4.0) and self-correcting
+delivery with review rounds and unittest promotion (v0.5.0) are released;
 each release states which of its gates were met by real runs. Cross-model review
 and prompt ablation depend on more Pilot data. Future milestones stay opt-in and
 off by default.

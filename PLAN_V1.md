@@ -75,6 +75,7 @@ Pilot data.
 | **v0.2.0** | Learn | **M4a**, **M4b**, **M1c** | Mining deduplicates; a seeded skill regression fails worktree probes | [milestone](https://github.com/heraclex/harness-kit/milestone/11), #94, #99 |
 | **v0.3.0** | Program | **M2d** multi-epic runner | One real multi-epic run, each epic merged through its own PR | [milestone](https://github.com/heraclex/harness-kit/milestone/12), #101, #108 |
 | **v0.4.0** | Live view | **M7b**, **M7c**, professional responsive viewer | Concurrent trace shards merge without loss; replay reproduces state | [milestone](https://github.com/heraclex/harness-kit/milestone/13), #17, #111, #112 |
+| **v0.5.0** | Self-correcting delivery | Program review rounds; unittest promotion | A real run with `review_rounds: 2` fixes a rejected review without the owner; a unittest regression test is promoted while seeded crash, decorator and duplicated-outcome cases stay refused | [milestone](https://github.com/heraclex/harness-kit/milestone/14), #116, #107, #47 |
 | **Later** | Decide from data | **M5**, **M6** | Only if Pilot data shows a need | — |
 
 `1.0.0` is reserved for after v0.3.0 has completed a real multi-epic program.
@@ -288,7 +289,9 @@ Separate CLI processes and simulated reviewer fixtures do not meet that gate.
 - [x] **M2d — Multi-epic program runner (A -> B; after an unattended single-epic pilot):**
   - Implemented in v0.3.0 by [program.py](skills/harness/scripts/program.py) and
     [program-runner.md](skills/harness/references/program-runner.md), with the
-    real pilot recorded in the v0.3.0 release notes (#101).
+    real pilot recorded in the v0.3.0 release notes (#101). v0.5.0 adds optional
+    review rounds (#107): a rejected review runs bounded fix workers, and each
+    new revision is re-verified and reviewed again.
   - Applies to epics in the **target project**, not harness-kit's own GitHub epics.
     M2a–M2c stay focused on finishing one epic reliably.
   - Freeze a **program roadmap** above individual epic plans: epic IDs
