@@ -50,9 +50,10 @@ TASKS = Path("_workspace/tasks")
 # Per-epic state, moved to _workspace/program/<epic>/state/ once the epic is certified.
 STATE = ("evolution.jsonl", "decisions.tsv", "runner.json", "runner", "audit", "tasks",
          "worker-reports")
-# Every script the program runs or imports; mining.py imports visualizer.py.
+# Every script the program runs or imports; mining.py imports visualizer.py, which imports
+# redaction.py and traces.py.
 HELPERS = ("runner.py", "evolution.py", "decisions.py", "audit.py", "mining.py",
-           "visualizer.py")
+           "visualizer.py", "redaction.py", "traces.py")
 EPIC_ID = r"E\d{2}"
 TASK_ID = r"[A-Za-z0-9][A-Za-z0-9-]{0,15}"
 REF = r"[A-Za-z0-9][A-Za-z0-9._/-]{0,99}"
@@ -432,7 +433,9 @@ class Program:
         with log.open("wb") as output:
             try:
                 process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=output,
-                                           stderr=subprocess.STDOUT, start_new_session=True)
+                                           stderr=subprocess.STDOUT, start_new_session=True,
+                                           env=runner.worker_env("program", key, role,
+                                                                 record["id"], "program"))
             except OSError as exc:
                 raise Stop("paused", f"launcher unavailable for the {role}: "
                            f"{exc.strerror or exc}") from exc

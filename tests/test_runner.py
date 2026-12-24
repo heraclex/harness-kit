@@ -20,6 +20,8 @@ item, role, report = sys.argv[1:4]
 control = Path(os.environ["FAKE_CONTROL"])
 with (control / "calls.log").open("a") as stream:
     stream.write(f"{item} {role} {os.getpid()}\\n")
+with (control / "env.jsonl").open("a") as stream:
+    stream.write(json.dumps({k: v for k, v in os.environ.items() if k.startswith("HARNESS_")}) + "\\n")
 count = len((control / "calls.log").read_text().splitlines())
 plan = json.loads((control / "behavior.json").read_text())
 behavior = plan[count - 1] if count <= len(plan) else "ok"
@@ -170,6 +172,29 @@ class RunnerTests(unittest.TestCase):
     def assert_pid_gone(self, pid):
         self.wait_for(lambda: subprocess.run(["kill", "-0", str(pid)],
                                              capture_output=True).returncode != 0)
+
+    def test_workers_are_attributed_for_traces_and_traces_are_not_progress(self):
+        self.setup_run()
+        self.behave(["ok"])
+        self.assertEqual(self.runner("wake")["action"], "complete")
+        dispatch = next(r for r in self.journal() if r["kind"] == "dispatch")
+        env = json.loads((self.control / "env.jsonl").read_text())
+        self.assertEqual(env, {"HARNESS_RUN_ID": dispatch["session"], "HARNESS_ITEM": "A",
+                               "HARNESS_ROLE": dispatch["role"], "HARNESS_DISPATCH": dispatch["id"],
+                               "HARNESS_PARENT": "runner"})
+
+        def fingerprint():
+            code = f"import sys; sys.path.insert(0, {str(SCRIPTS)!r}); import runner; print(runner.fingerprint())"
+            return subprocess.run([sys.executable, "-B", "-c", code], cwd=self.root, check=True,
+                                  capture_output=True, text=True).stdout
+
+        before = fingerprint()
+        shard = self.root / "_workspace/traces/run/lead-w.jsonl"
+        shard.parent.mkdir(parents=True)
+        shard.write_text('{"event": "message"}\n')
+        self.assertEqual(fingerprint(), before)
+        (self.root / "_workspace/notes.md").write_text("progress\n")
+        self.assertNotEqual(fingerprint(), before)
 
     def test_observe_and_disabled_dispatch_write_nothing(self):
         self.setup_run(("A", "B"), needs=("B=A",))

@@ -22,8 +22,8 @@ worker may do.
 
 Keep [program.py](../scripts/program.py) with matching `runner.py`,
 `evolution.py`, `decisions.py`, `audit.py`, `mining.py` and `visualizer.py` (which
-`mining.py` imports) in project `scripts/`. `freeze` and `wake` refuse a partial
-install before anything runs.
+`mining.py` imports, with its `traces.py` and `redaction.py`) in project
+`scripts/`. `freeze` and `wake` refuse a partial install before anything runs.
 
 Requirements:
 - a POSIX host with file locking;
@@ -237,7 +237,9 @@ implemented. Every epic merges into the base through its own pull request.
 
 The program stops with `exhausted` before any step that would spend more. A worker
 is limited to the smaller of `worker_timeout_seconds` and the budget left. Raise
-`budget_seconds` with `freeze --decision`, or end the program.
+`budget_seconds` with `freeze --decision`, or end the program. Program workers run
+with `HARNESS_RUN_ID=program`, `HARNESS_PARENT=program` and their item, role and
+dispatch id, so opt-in hook traces attribute them ([trace schema](trace-schema.md)).
 
 Each epic's ledger freezes its session budget at the runner's first session: the
 program budget minus everything spent elsewhere. If the runner exhausts it and the

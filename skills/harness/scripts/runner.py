@@ -33,6 +33,7 @@ except ImportError:
 EVOLUTION = Path(__file__).resolve().parent / "evolution.py"
 CONFIG = Path("_workspace/runner.json")
 HOME = Path("_workspace/runner")
+TRACES = Path("_workspace/traces")  # hook traces record activity, not progress
 JOURNAL = HOME / "journal.jsonl"
 LOCK = HOME / "lock"
 HOLD = HOME / "HOLD"
@@ -109,13 +110,20 @@ def changed_paths() -> list[str]:
     return [p for p in paths if not p.startswith("_workspace/")]
 
 
+def worker_env(run_id, item: str, role: str, dispatch: str, parent: str = "runner") -> dict:
+    """The worker's environment: names opt-in hook traces (traces.py) can attribute."""
+    return dict(os.environ, HARNESS_RUN_ID=str(run_id), HARNESS_ITEM=item, HARNESS_ROLE=role,
+                HARNESS_DISPATCH=dispatch, HARNESS_PARENT=parent)
+
+
 def fingerprint() -> str:
     """Hash observable side effects: commits, tree changes and workspace artifacts."""
     digest = hashlib.sha256(git("rev-parse", "HEAD").encode())
     files = [Path(p) for p in changed_paths()]
     workspace = Path("_workspace")
     if workspace.is_dir():
-        files += [p for p in workspace.rglob("*") if HOME not in p.parents and p != HOME]
+        files += [p for p in workspace.rglob("*")
+                  if not any(own == p or own in p.parents for own in (HOME, TRACES))]
     for path in sorted(files):
         try:
             stat = path.lstat()
@@ -542,7 +550,8 @@ class Runner:
         with log.open("wb") as output:
             try:
                 process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=output,
-                                           stderr=subprocess.STDOUT, start_new_session=True)
+                                           stderr=subprocess.STDOUT, start_new_session=True,
+                                           env=worker_env(self.session, key, role, dispatch_id))
             except OSError as exc:
                 self.pause(key, f"launcher unavailable: {exc.strerror or exc}")
                 raise Stop("paused", f"launcher unavailable for {key}") from exc

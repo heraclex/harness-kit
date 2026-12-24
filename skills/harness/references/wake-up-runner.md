@@ -86,8 +86,11 @@ same lock: hold a running wake, then rebaseline.
    worker is a new process with the brief, route guidance (`fix`, `challenge`,
    `council`), role brief from `evolution.py brief`, the check pinned at `start`,
    protected files and previous reports as data, not the prior conversation.
+   Its environment names the run for opt-in hook traces: `HARNESS_RUN_ID` (the
+   runner session), `HARNESS_ITEM`, `HARNESS_ROLE`, `HARNESS_DISPATCH` and
+   `HARNESS_PARENT=runner` ([trace schema](trace-schema.md)).
 5. Watches side effects only: `HEAD`, changed paths and `_workspace` artifacts.
-   Output text does not count. No change within `stall_seconds` (or reaching
+   Output text and `_workspace/traces/` do not count. No change within `stall_seconds` (or reaching
    `worker_timeout_seconds`) ends the worker's whole process group, stashes any
    dirty tree and records `fail --gate heartbeat --class stalled-worker` (or
    `worker-timeout`); the retry is a fresh worker.

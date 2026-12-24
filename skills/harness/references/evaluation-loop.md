@@ -146,8 +146,9 @@ Text comparisons cannot show whether an edited skill still works when an agent
 uses tools. [worktree_eval.py](../scripts/worktree_eval.py) runs a real agent per
 arm in its own detached git worktree outside the project, at the same base
 revision, with only the skill directory replaced by the `current` or `candidate`
-snapshot. Keep it in project `scripts/` next to `visualizer.py`, `evolution.py`
-and `decisions.py`. Requires a POSIX host, git and Python 3.10+.
+snapshot. Keep it in project `scripts/` next to `visualizer.py` (with its
+`traces.py` and `redaction.py`), `evolution.py` and `decisions.py`. Requires a
+POSIX host, git and Python 3.10+.
 
 Keep the suite, snapshots and probe scripts under the ignored `_workspace/`; the
 script refuses tracked suite files because every worktree would contain them.
