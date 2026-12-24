@@ -16,6 +16,253 @@ _spec = importlib.util.spec_from_file_location("evolution", SCRIPT)
 evolution = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(evolution)
 
+# One enforcer for both trees; marker files in a tree select the behavior under test.
+UNITTEST_ENFORCER = '''\
+import atexit
+import functools
+import os
+import sys
+import threading
+import traceback
+import unittest
+from pathlib import Path
+
+from tests.helpers import in_thread
+
+
+def state():
+    return Path("result").read_text()
+
+
+def flag(name):
+    return Path(name).exists()
+
+
+if flag("exit-late"):
+    atexit.register(os._exit, 3)
+if flag("lenient"):
+    unittest.TestCase.assertEqual = lambda self, first, second, msg=None: None
+
+
+def no_wraps(test):
+    def run(self):
+        self.assertEqual(state(), "ok", "missing contract")
+    return run
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.assertFalse(flag("setup-fails"), "missing contract")
+
+    def tearDown(self):
+        self.assertFalse(flag("teardown-fails"), "missing contract")
+
+    def test_contract(self):
+        print("Traceback (most recent call last):")
+        print('{"tests_run": 1, "events": [{"outcome": "failure"}]}')
+        if flag("crash"):
+            raise RuntimeError("missing contract")
+        if flag("skip"):
+            self.skipTest("missing contract")
+        if flag("exit"):
+            sys.exit("missing contract")
+        if flag("hard-exit"):
+            os._exit(1)
+        if flag("unrelated"):
+            self.fail("unrelated drift")
+        if flag("quoted"):
+            try:
+                {}["missing contract"]
+            except KeyError:
+                self.fail(traceback.format_exc())
+        if flag("duplicate"):
+            self._outcome.result.addSuccess(self)
+        if flag("late-check"):
+            self.addCleanup(self.assertEqual, state(), "ok", "missing contract")
+            return
+        if flag("argv"):
+            self.assertNotIn("unittest", sys.argv[0], "missing contract")
+        if flag("thread-crash"):
+            worker = threading.Thread(target=Path("absent").read_text)
+            worker.start()
+            worker.join()
+        if flag("thread-escape"):
+            worker = threading.Thread(target=self.assertEqual,
+                                      args=(state(), "ok", "missing contract"))
+            worker.start()
+            worker.join()
+            return
+        self.assertEqual(state(), "ok", "missing contract")
+
+    def test_joined_thread(self):
+        errors = []
+
+        def check():
+            try:
+                self.assertEqual(state(), "ok", "missing contract")
+            except AssertionError as exc:
+                errors.append(exc)
+
+        worker = threading.Thread(target=check)
+        worker.start()
+        worker.join()
+        if errors:
+            raise errors[0]
+
+    @in_thread
+    def test_threaded(self):
+        self.assertEqual(state(), "ok", "missing contract")
+
+    @no_wraps
+    def test_unwrapped(self):
+        pass
+
+    @unittest.expectedFailure
+    def test_expected(self):
+        self.assertEqual(state(), "ok", "missing contract")
+
+    def test_always(self):
+        self.fail("missing contract")
+
+
+class Lax(unittest.TestCase):
+    failureException = Exception
+
+    def test_contract(self):
+        if state() != "ok":
+            raise RuntimeError("missing contract")
+
+
+class Base(unittest.TestCase):
+    def test_contract(self):
+        self.assertEqual(state(), "ok", "missing contract")
+
+
+class Inherited(Base):
+    pass
+
+
+class Redefined(unittest.TestCase):
+    def test_contract(self):
+        self.assertEqual(state(), "ok", "missing contract")
+
+    def test_contract(self):  # noqa: F811
+        pass
+
+
+class Twice(unittest.TestCase):
+    def test_contract(self):
+        self.assertEqual(state(), "ok", "missing contract")
+
+
+class Twice(unittest.TestCase):  # noqa: F811
+    def test_contract(self):
+        pass
+
+
+class Reassigned(unittest.TestCase):
+    def test_contract(self):
+        pass
+
+
+def replacement(self):
+    self.assertEqual(state(), "ok", "missing contract")
+
+
+Reassigned.test_contract = replacement
+
+
+class Swapped(unittest.TestCase):
+    def test_contract(self):
+        self.assertEqual(state(), "ok", "missing contract")
+
+
+def swap():
+    global Swapped
+    Swapped = type("Swapped", (unittest.TestCase,), {"test_contract": Swapped.test_contract})
+
+
+swap()
+
+
+class Runs(unittest.TestCase):
+    def run(self, result=None):
+        return super().run(result)
+
+    def test_contract(self):
+        self.assertEqual(state(), "ok", "missing contract")
+
+
+class TestPlain:
+    def test_contract(self):
+        assert state() == "ok", "missing contract"
+
+
+def test_plain():
+    assert state() == "ok", "missing contract"
+'''
+# Appended to the enforcer: class keywords and wraps-preserving replacements after the class body.
+UNITTEST_EXTRA = '''
+
+from unittest import mock
+
+
+class Plugin:
+    def __init_subclass__(cls, name=None, func=None, **kwargs):
+        super().__init_subclass__(**kwargs)
+
+
+class Registered(Plugin, unittest.TestCase, name="json", func="load"):
+    def test_contract(self):
+        self.assertEqual(state(), "ok", "missing contract")
+
+
+@mock.patch.dict(os.environ, {"CONTRACT": "on"})
+class PatchedEnv(unittest.TestCase):
+    def test_contract(self):
+        self.assertEqual(os.environ["CONTRACT"], "on")
+        self.assertEqual(state(), "ok", "missing contract")
+
+
+@mock.patch("os.getcwd", return_value="/")
+class PatchedCwd(unittest.TestCase):
+    def test_contract(self, getcwd):
+        self.assertEqual(os.getcwd(), "/")
+        self.assertEqual(state(), "ok", "missing contract")
+
+
+class Wrapped(unittest.TestCase):
+    def test_contract(self):
+        self.assertEqual(state(), "ok", "missing contract")
+
+
+Wrapped.test_contract = functools.wraps(Wrapped.test_contract)(
+    lambda self: Wrapped.test_contract.__wrapped__(self))
+'''
+UNITTEST_HELPERS = '''\
+import functools
+import threading
+
+
+def in_thread(test):
+    @functools.wraps(test)
+    def run(self):
+        errors = []
+
+        def target():
+            try:
+                test(self)
+            except BaseException as exc:
+                errors.append(exc)
+
+        worker = threading.Thread(target=target)
+        worker.start()
+        worker.join()
+        if errors:
+            raise errors[0]
+    return run
+'''
+
 
 class EvolutionTests(unittest.TestCase):
     def setUp(self):
@@ -310,6 +557,169 @@ class EvolutionTests(unittest.TestCase):
                     error=f"did not reproduce expected failure: exit {status}",
                 )
 
+    def unittest_fixture(self, extra=""):
+        self.start("A")
+        self.finding("A", "first report")
+        self.finish("A")
+        bad = self.root / "bad"
+        for folder in (self.root, bad):
+            (folder / "tests").mkdir(parents=True)
+            (folder / "tests/__init__.py").write_text("", encoding="utf-8")
+            (folder / "tests/helpers.py").write_text(UNITTEST_HELPERS, encoding="utf-8")
+            (folder / "tests/test_x.py").write_text(UNITTEST_ENFORCER + extra, encoding="utf-8")
+        (bad / "result").write_text("broken", encoding="utf-8")
+        return bad
+
+    def promote_unittest(self, test="T.test_contract", command=None, **kwargs):
+        command = command or [sys.executable, "-m", "unittest", f"tests.test_x.{test}"]
+        return self.cli(
+            "promote", "contract", "--bad", "bad", "--enforcer", "tests/test_x.py", "--unittest",
+            "--expect-contains", "missing contract", "--", *command, **kwargs,
+        )
+
+    def test_promote_unittest_proves_a_regression_test_from_bad_and_fixed_replay(self):
+        self.unittest_fixture()
+        self.cli("lesson", "contract", "--role", "builder", "--rule", "Check both ends.")
+        # Printed tracebacks and report-like lines are ignored; only the runner's report counts.
+        result = self.promote_unittest()
+        self.assertEqual(result["state"], "enforced")
+        self.assertEqual(result["enforcer"],
+                         [sys.executable, "-m", "unittest", "tests.test_x.T.test_contract"])
+        event = json.loads(self.log.read_text().splitlines()[-1])
+        self.assertIs(event["unittest"], True)
+        self.assertEqual(self.cli("brief", "builder"), [])
+        self.assertEqual(self.cli("status")["classes"]["contract"]["state"], "enforced")
+
+    def test_promote_unittest_accepts_class_statements_with_name_and_func_keywords(self):
+        self.unittest_fixture(UNITTEST_EXTRA)
+        self.assertEqual(self.promote_unittest("Registered.test_contract")["state"], "enforced")
+
+    def test_promote_unittest_accepts_wraps_preserving_replacements_after_the_class_body(self):
+        self.unittest_fixture(UNITTEST_EXTRA)
+        for test in ("PatchedEnv.test_contract", "PatchedCwd.test_contract",
+                     "Wrapped.test_contract"):
+            with self.subTest(test=test):
+                self.assertEqual(self.promote_unittest(test)["state"], "enforced")
+
+    def test_promote_unittest_accepts_bodies_that_run_in_a_joined_thread(self):
+        self.unittest_fixture()
+        for test in ("T.test_threaded", "T.test_joined_thread"):
+            with self.subTest(test=test):
+                self.assertEqual(self.promote_unittest(test)["state"], "enforced")
+
+    def test_promote_unittest_refuses_anything_but_one_body_assertion_then_one_success(self):
+        bad = self.unittest_fixture()
+        before = self.log.read_bytes()
+        failure = "did not reproduce expected failure: "
+        one = "expected exactly one failure of the named test, got "
+        for name, test, error in (
+            ("crash", "T.test_contract", one + "['error']"),
+            ("exit", "T.test_contract", one + "['error']"),
+            ("hard-exit", "T.test_contract", "the runner wrote 0 reports, exit 1"),
+            ("skip", "T.test_contract", one + "['skip']"),
+            ("setup-fails", "T.test_contract", "the test body never ran"),
+            ("late-check", "T.test_contract", "the AssertionError was not raised through the "
+                                              "test body"),
+            ("", "Lax.test_contract", "the failure raised builtins.RuntimeError, not an "
+                                      "AssertionError"),
+            ("teardown-fails", "T.test_contract", one + "['failure', 'failure']"),
+            ("unrelated", "T.test_contract",
+             "the assertion message does not match the expected diagnostic: 'unrelated drift'"),
+            ("quoted", "T.test_contract", "the assertion message is unreadable or quotes a traceback"),
+            ("thread-escape", "T.test_contract",
+             "an exception escaped a thread (builtins.AssertionError)"),
+            ("exit-late", "T.test_contract", "the runner exited 3 after its report"),
+            ("", "T.test_expected", one + "['expected_failure']"),
+        ):
+            with self.subTest(bad=name or test):
+                if name:
+                    (bad / name).write_text("", encoding="utf-8")
+                try:
+                    self.promote_unittest(test, error=failure + error)
+                finally:
+                    if name:
+                        (bad / name).unlink()
+        fixed = "fixed check did not pass: "
+        one = "expected exactly one success of the named test, got "
+        for name, test, error in (
+            ("", "T.test_always", one + "['failure']"),
+            ("skip", "T.test_contract", one + "['skip']"),
+            ("duplicate", "T.test_contract", one + "['success', 'success']"),
+            ("thread-crash", "T.test_contract",
+             "an exception escaped a thread (builtins.FileNotFoundError)"),
+            ("argv", "T.test_contract", "the recorded command exited 1, expected 0"),
+            ("lenient", "T.test_contract", "unittest was modified during the run: "
+                                           "unittest.case.TestCase.assertEqual"),
+        ):
+            with self.subTest(fixed=name or test):
+                if name:
+                    (self.root / name).write_text("", encoding="utf-8")
+                if name == "lenient":
+                    (self.root / "result").write_text("broken", encoding="utf-8")
+                try:
+                    self.promote_unittest(test, error=fixed + error)
+                finally:
+                    if name:
+                        (self.root / name).unlink()
+                    (self.root / "result").write_text("ok", encoding="utf-8")
+        self.assertEqual(self.log.read_bytes(), before)
+
+    def test_promote_unittest_refuses_tests_not_tied_to_one_enforcer_def(self):
+        self.unittest_fixture()
+        before = self.log.read_bytes()
+        for test, error in (
+            ("Inherited.test_contract", "must be bound once in the class body"),
+            ("Redefined.test_contract", "must be bound once in the class body"),
+            ("Twice.test_contract", "Twice must be bound once in tests/test_x.py"),
+            ("Reassigned.test_contract", "Reassigned.test_contract was replaced after the class "
+                                         "body ran without a functools.wraps __wrapped__ chain"),
+            ("Swapped.test_contract", "Swapped is not the class its class statement created"),
+            ("T.test_unwrapped", "cannot establish the original"),
+            ("Runs.test_contract", "overrides unittest's run machinery: Runs.run"),
+            ("TestPlain.test_contract", "is not a unittest.TestCase subclass"),
+            ("test_plain", "plain test function"),
+            ("T.setUp", "must name one test method"),
+        ):
+            with self.subTest(test=test):
+                self.promote_unittest(test, error=error)
+        for command, error in (
+            ([sys.executable, "-m", "pytest", "tests/test_x.py::test_plain"], "must be exactly"),
+            ([sys.executable, "-m", "unittest", "-v", "tests.test_x.T.test_contract"],
+             "must be exactly"),
+            ([sys.executable, "-m", "unittest", "tests.helpers.T.test_contract"],
+             "not in the declared --enforcer"),
+        ):
+            with self.subTest(command=command):
+                self.promote_unittest(command=command, error=error)
+        # Without --unittest, the runner's own traceback keeps the plain crash guard closed.
+        self.cli(
+            "promote", "contract", "--bad", "bad", "--enforcer", "tests/test_x.py",
+            "--expect-contains", "missing contract", "--",
+            sys.executable, "-m", "unittest", "tests/test_x.py", "-k", "T.test_contract",
+            error="did not reproduce expected failure",
+        )
+        self.assertEqual(self.log.read_bytes(), before)
+
+    def test_replayed_unittest_promote_is_validated(self):
+        boundary = (
+            {"op": "start", "item": "A", "check": list(CHECK)},
+            {"op": "fail", "item": "A", "gate": "qa", "category": "contract", "evidence": "x"},
+            {"op": "finish", "item": "A", "check": list(CHECK), "evidence": "ok", "exit": 0},
+        )
+        promote = {"op": "promote", "category": "contract", "bad": "bad",
+                   "enforcer": "tests/test_x.py", "expect": None,
+                   "expect_contains": "missing contract", "unittest": True,
+                   "check": ["python3", "-m", "unittest", "tests.test_x.T.test_contract"]}
+        for bad in ({**promote, "unittest": "yes"}, {**promote, "check": list(CHECK)}):
+            with self.subTest(bad=bad):
+                ledger = evolution.Ledger()
+                for event in boundary:
+                    ledger.apply(event)
+                with self.assertRaises(ValueError):
+                    ledger.apply(bad)
+                self.assertEqual(ledger.status()["classes"]["contract"]["state"], "observed")
+        ledger.apply(promote)
+        self.assertEqual(ledger.status()["classes"]["contract"]["state"], "enforced")
     def test_milestone_completes_only_when_items_verified_and_gates_approved(self):
         self.cli("plan", "A", "B", "--gate", "design", "--needs", "B=A,design", "--base", "abc123")
         report = self.cli("next")

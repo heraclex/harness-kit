@@ -8,7 +8,9 @@ project without a session per epic. The program runner sits above the
 2. plans the work against the real code;
 3. delivers it with `runner.py`;
 4. verifies every epic so far;
-5. certifies it with the [M3b audit](run-audit.md) and an independent reviewer;
+5. certifies it with the [M3b audit](run-audit.md) and an independent reviewer. With
+   `review_rounds`, a rejection sends the findings to a fix worker, and the new
+   revision goes through steps 3–5 again with a fresh reviewer;
 6. archives the epic's state and opens a pull request.
 
 Only `auto` epics are merged by the program, and only through the owner's merge
@@ -55,6 +57,7 @@ Run it from the project root.
   "merge": ["gh", "pr", "merge", "{url}", "--merge", "--match-head-commit", "{revision}"],
   "runner": {"stages": ["implementer", "qa"], "stall_seconds": 600},
   "consolidation": {"every": 3, "first_pass_floor": 0.6},
+  "review_rounds": 2,
   "epics": [
     {"id": "E01", "title": "Catalog", "goal": "Owner-written goal and constraints.",
      "accept": [["python3", "acceptance/e01.py"]],
@@ -78,6 +81,7 @@ Run it from the project root.
 | `merge` | Argv used only for `auto` epics, and required if any epic is `auto`. Use merge commits; never add flags that bypass required reviews or checks. |
 | `runner` | Optional runner settings: `stages`, `stall_seconds`, `poll_seconds`, `worker_timeout_seconds`, `route_args`. |
 | `consolidation` | `every` (fallback interval in epics, default 3) and `first_pass_floor` (0–1, or omitted). |
+| `review_rounds` | Fix workers the program may pay per epic after reviewer rejections (default 0: every rejection stops for the owner). See [Review rounds](#review-rounds). |
 
 The placeholders `{remote}`, `{base}`, `{branch}`, `{title}`, `{body}` (the PR
 body file), `{epic}`, `{program}`, `{revision}` and `{url}` (merge only) are
@@ -127,7 +131,7 @@ python3 scripts/program.py status                       # epics, phases, budget;
 python3 scripts/program.py wake                         # advance until complete or stopped
 python3 scripts/program.py hold --reason "owner review" # stop the program and the runner
 python3 scripts/program.py acknowledge --decision TEXT  # record the consolidation pass
-python3 scripts/program.py retry --decision TEXT        # run a failed planner, reviewer or publish again
+python3 scripts/program.py retry --decision TEXT        # run a failed planner, reviewer, fixer or publish again
 ```
 
 `wake` is safe to call repeatedly from cron, launchd or CI:
@@ -137,15 +141,17 @@ python3 scripts/program.py retry --decision TEXT        # run a failed planner, 
   that worker at the next poll. `hold` writes both files; delete both to release
   it.
 - A wake that ends with the same stop as the previous one writes nothing.
-- A wake that is still waiting on the owner does not pay for another planner or
-  reviewer.
+- A wake that is still waiting on the owner does not pay for another planner,
+  reviewer or fixer.
 - A planner or reviewer that times out, writes no JSON report or changes the
   repository is paid for once. Later wakes repeat its stop until the owner acts:
   - writes the plan file;
   - commits a new revision (for a reviewer);
   - runs `retry --decision`;
   - or re-freezes.
-- A planner or reviewer never starts on a dirty tree.
+
+  A failed fixer is paid for once in the same way (see [Review rounds](#review-rounds)).
+- A planner, reviewer or fixer never starts on a dirty tree.
 
 ## What one wake does
 
@@ -188,8 +194,9 @@ The wake loops over the first epic that is not merged and advances it step by st
    - Runs the M3b audit. If only the reviewer sign-off is missing, a read-only
      **reviewer** worker checks the originals. On approval, the program writes
      `review.json` with the audit's evidence seal and audits again.
-   - Anything else stops with `audit-blocked`, and a rejection stops with
-     `review-rejected`.
+   - A rejection runs a **fix worker** while `review_rounds` are left (see
+     [Review rounds](#review-rounds)); otherwise it stops with `review-rejected`.
+     Anything else stops with `audit-blocked`.
    - The epic is certified only when the audit is clean.
 5. **Archive.**
    - Runs `mining.py history --since <epic base>` before anything moves.
@@ -205,6 +212,7 @@ The wake loops over the first epic that is not merged and advances it step by st
      - the cumulative acceptance;
      - the audit seal;
      - the reviewer's summary;
+     - the review rounds, if any;
      - the scorecard.
    - A publish that failed, timed out or was interrupted is **never re-run
      blindly**, because a pull request may already exist. Merge that pull request
@@ -228,10 +236,63 @@ epic pull requests with a merge commit.
 The optional `program/<name>` integration branch from the roadmap is not
 implemented. Every epic merges into the base through its own pull request.
 
+### Review rounds
+
+With `review_rounds: N`, a rejected review does not stop the program while rounds
+are left. Instead:
+
+1. A **fix worker** (role `fixer`) runs on `epic/<id>`, through the same launcher.
+   It gets the epic goal, the acceptance commands, the protected files, and the
+   reviewer's summary and findings, fenced as data. Its rules are the runner's:
+   - never push, merge or publish;
+   - never rewrite history;
+   - never edit a gate file or anything under `_workspace/`;
+   - commit the fix and leave the tree clean.
+
+   It may write `_workspace/program/<id>/fix-<round>.json` with a summary.
+2. The program checks the result. The fix counts only if the worker:
+   - stayed on the branch and left the tree clean;
+   - committed a new revision that descends from the rejected one;
+   - changed no gate file and committed nothing under `_workspace/`.
+3. The new revision goes round again:
+   - `runner.py wake` re-verifies every item and re-closes the ledger at it;
+   - the cumulative acceptance and the audit run again;
+   - a **fresh** reviewer reviews it. A review record is never reused across
+     revisions.
+
+The program stops with `review-rejected` in three cases:
+- all `N` rounds are used (the reason says `N of N fix rounds used`);
+- the fixer fails (times out, cannot start) or breaks a rule above;
+- the fixer changes nothing.
+
+A failed fixer blocks every revision it could leave the owner on: the rejected
+one, the HEAD the fixer left and the tip of `epic/<id>`. So later wakes repeat the
+stop before they pay for a runner, a reviewer or another fixer, even after the
+owner checks the epic branch out again or resets it to the rejected revision. The
+owner then does one of these:
+- commits a fix on top and wakes;
+- runs `retry --decision` to try the next round, or to keep the fixer's commits
+  after moving `epic/<id>` to them;
+- re-freezes.
+
+Every dispatch counts as a round, including one that a hold or a signal ended. So
+at most `N` fix workers are ever paid for an epic. Raise `review_rounds` with
+`freeze --decision` to allow more. A fixer that times out with the budget spent
+stops with `exhausted` instead.
+
+Each round is journaled as a `fix` record with:
+- the round number;
+- the rejected review and revision;
+- the findings;
+- the fixed revision, or the problem;
+- the fixer's seconds, log and summary.
+
+The closing brief and the pull request body list every round.
+
 ## Budget and consolidation
 
 **Spend** is the sum of three parts:
-- the planner and reviewer time;
+- the planner, reviewer and fixer time;
 - every archived epic's ledger session time;
 - the current epic's session time.
 
@@ -248,7 +309,7 @@ owner then raises `budget_seconds`, the next wake raises the ledger budget with
 
 The program never lowers a ledger budget, because the audit seal covers the
 ledger. So an epic that is reviewed, rejected and fixed can overrun the program
-budget by at most the time its reviewers took.
+budget by at most the time its reviewers and fixers took.
 
 **Consolidation** is triggered by data. After an epic is archived, a cleanup and
 hardening pass falls due if any of these hold:
@@ -269,7 +330,7 @@ runs the pass (mining review, dead-code and contract checks) and records it with
 | `waiting` | 3 | Review the PR and merge it with a merge commit, then wake. |
 | `consolidate` | 3 | Run the pass, `acknowledge --decision`, then wake. |
 | `exhausted` | 3 | Raise the budget with `freeze --decision`, or stop. |
-| `review-rejected` | 3 | Commit fixes on `epic/<id>`, then wake. The new revision is verified, audited and reviewed again. |
+| `review-rejected` | 3 | Commit fixes on `epic/<id>`, then wake. The new revision is verified, audited and reviewed again. With `review_rounds`, the program already ran its fix workers: raise the setting with `freeze --decision`, or after a failed fixer, `retry --decision`. |
 | `gate-changed` | 3 | Revert the gate change. Between epics, a changed gate of a merged epic may be re-pinned with `freeze --decision`. |
 | `audit-blocked`, `needs-owner`, `paused`, `roadmap-changed`, `inconsistent` | 3 | Read `reason`. Reconcile with `runner.py observe` and `evolution.py status`, then wake. A failed planner, reviewer or publish needs `retry --decision` (or the action named in the reason). |
 | `invalid` | 2 | Fix the roadmap or the command. |
@@ -281,7 +342,8 @@ Every stop writes `_workspace/program/brief.md` and a copy in
 - the budget;
 - a table of each epic's mode, phase, certified revision and PR;
 - any consolidation that is due;
-- the reviewer's findings after a rejection.
+- the reviewer's findings after a rejection;
+- the review rounds of the epic, if any.
 
 `_workspace/program/journal.jsonl` is the append-only record of every step.
 Worker logs are in `_workspace/program/<id>/logs/`.

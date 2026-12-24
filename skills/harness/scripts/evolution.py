@@ -2,9 +2,11 @@
 """Single-lead, project-local feedback loop. Run from the project root with Python 3.10+."""
 
 import argparse
+import ast
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -27,6 +29,8 @@ OPS = ("start", "finish", "fail", "pause", "resume", "lesson", "promote", "plan"
 ITEM_ID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 SLUG = r"[a-z][a-z0-9-]{0,63}"
 PROGRAM_MODES = ("auto", "human-gate")
+TRACEBACK = "Traceback (most recent call last):"
+UNITTEST_ID = r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+"
 
 
 def report_path(item: str) -> str:
@@ -590,6 +594,10 @@ def validate(event: dict) -> None:
             not isinstance(event["attempt"], str)
             or not re.fullmatch(ITEM_ID, event["attempt"])):
         raise ValueError("malformed fail event: invalid attempt")
+    if op == "promote" and "unittest" in event:
+        if event["unittest"] is not True:
+            raise ValueError("malformed promote event: invalid unittest")
+        unittest_id(event["check"])
 
 
 def is_names(value) -> bool:
@@ -680,6 +688,11 @@ def parse_args(argv: list[str]) -> dict:
     expected.add_argument("--expect", help="expected complete output line")
     expected.add_argument("--expect-contains", dest="expect_contains",
                            help="expected output substring; tracebacks are rejected")
+    promote.add_argument(
+        "--unittest", action="store_true",
+        help="prove one unittest.TestCase method through a structured runner; the check must be "
+             "INTERPRETER -m unittest MODULE.CLASS.METHOD and --expect/--expect-contains match "
+             "the assertion message")
     drop = commands.add_parser("drop")
     drop.add_argument("item")
     drop.add_argument("--decision", required=True)
@@ -706,6 +719,8 @@ def parse_args(argv: list[str]) -> dict:
         del event["role"]
     if event["op"] == "fail" and event["attempt"] is None:
         del event["attempt"]
+    if event["op"] == "promote" and not event["unittest"]:
+        del event["unittest"]
     if event["op"] == "plan":
         for key in ("program", "epic", "mode"):
             if event[key] is None:
@@ -738,6 +753,375 @@ def run_check(check: list[str], cwd: Path) -> subprocess.CompletedProcess:
     )
 
 
+# Runs one unittest method and writes facts, never a verdict, on one line prefixed with a
+# nonce read from stdin, so text the test prints cannot pass as the report.
+UNITTEST_RUNNER = r'''
+import builtins, importlib, inspect, json, os, sys, threading, types, unittest
+
+getattr(unittest, "IsolatedAsyncioTestCase", None)  # Import lazy machinery before the snapshot.
+MACHINERY = {"run", "__call__", "debug", "subTest", "doCleanups", "defaultTestResult",
+             "__getattribute__"}
+
+
+def is_unittest(kind):
+    return kind.__module__ == "unittest" or kind.__module__.startswith("unittest.")
+
+
+def qualified(kind):
+    return f"{kind.__module__}.{kind.__qualname__}"
+
+
+def snapshot(modules):
+    def code(value):
+        return callable(value) or isinstance(value, (staticmethod, classmethod, property))
+
+    state = {}
+    for module in modules:
+        for name, value in list(vars(module).items()):
+            if code(value):
+                state[f"{module.__name__}.{name}"] = value
+            if isinstance(value, type) and value.__module__ == module.__name__:
+                for attr, member in list(vars(value).items()):
+                    if code(member):
+                        state[f"{module.__name__}.{name}.{attr}"] = member
+    return state
+
+
+def main():
+    request = json.loads(sys.stdin.readline())
+    nonce, test_id = request["nonce"], request["test"]
+    enforcer, class_line, first_line = request["enforcer"], request["class"], request["line"]
+    dumps, write, report = json.dumps, os.write, {}
+
+    def emit():
+        for stream in (sys.stdout, sys.stderr):
+            try:
+                stream.flush()
+            except Exception:
+                pass
+        write(1, ("\n" + nonce + dumps(report) + "\n").encode())
+
+    def refuse(reason):
+        report["refused"] = reason
+        emit()
+
+    modules = [module for name, module in list(sys.modules.items())
+               if name == "unittest" or name.startswith("unittest.")]
+    before = snapshot(modules)
+    module_name, class_name, method_name = test_id.rsplit(".", 2)
+    built, build_class = [], builtins.__build_class__
+
+    def record_class(func, name, /, *bases, **kwargs):
+        made = build_class(func, name, *bases, **kwargs)
+        body = getattr(func, "__code__", None)
+        if (body is not None and body.co_name == class_name and body.co_firstlineno == class_line
+                and os.path.realpath(body.co_filename) == enforcer):
+            built.append((made, getattr(made, "__dict__", {}).get(method_name)))
+        return made
+
+    # Remember what the class statement itself produced, before decorators or later rebinding.
+    builtins.__build_class__ = record_class
+    try:
+        module = importlib.import_module(module_name)
+    except BaseException as exc:
+        return refuse(f"could not import {module_name}: {qualified(type(exc))}: {exc}")
+    finally:
+        builtins.__build_class__ = build_class
+    if os.path.realpath(getattr(module, "__file__", None) or "") != enforcer:
+        return refuse(f"{module_name} was imported from {module.__file__}, not the enforcer")
+    cls = vars(module).get(class_name)
+    if not (isinstance(cls, type) and issubclass(cls, unittest.TestCase)):
+        return refuse(f"{class_name} is not a unittest.TestCase subclass; pytest-style test "
+                      "classes and functions are not supported")
+    if cls.__module__ != module_name or cls.__qualname__ != class_name:
+        return refuse(f"{class_name} is {qualified(cls)}, not the class defined in the enforcer")
+    function = vars(cls).get(method_name)
+    if not isinstance(function, types.FunctionType):
+        return refuse(f"{class_name}.{method_name} is not a function in the class's own "
+                      "namespace; inherited and generated test methods are refused")
+    if len(built) != 1 or built[0][0] is not cls:
+        return refuse(f"{class_name} is not the class its class statement created: it was "
+                      "replaced or rebound after the class body ran")
+    # Later wrapping, such as a class-level mock.patch, must keep a __wrapped__ chain back.
+    try:
+        defined = inspect.unwrap(function, stop=lambda link: link is built[0][1])
+        original = inspect.unwrap(function)
+    except ValueError:
+        defined = original = None
+    if built[0][1] is None or defined is not built[0][1]:
+        return refuse(f"{class_name}.{method_name} was replaced after the class body ran "
+                      "without a functools.wraps __wrapped__ chain back to its def")
+    code = getattr(original, "__code__", None)
+    if not (isinstance(original, types.FunctionType)
+            and os.path.realpath(code.co_filename) == enforcer
+            and code.co_firstlineno == first_line and code.co_name == method_name
+            and original.__qualname__ == f"{class_name}.{method_name}"):
+        return refuse(f"cannot establish the original {class_name}.{method_name}: a decorator "
+                      "replaced it without a functools.wraps __wrapped__ chain back to its def")
+    private = {name for base in cls.__mro__ if is_unittest(base)
+               for name, value in vars(base).items()
+               if name.startswith("_") and not name.startswith("__")
+               and (callable(value) or isinstance(value, (staticmethod, classmethod)))}
+    overrides = [f"{base.__qualname__}.{name}" for base in cls.__mro__
+                 if base is not object and not is_unittest(base)
+                 for name in vars(base) if name in MACHINERY or name in private]
+    if overrides:
+        return refuse(f"the test class overrides unittest's run machinery: {', '.join(overrides)}")
+    loader, tests = unittest.TestLoader(), []
+    try:
+        suite = loader.loadTestsFromName(test_id)
+    except BaseException as exc:
+        return refuse(f"could not load {test_id}: {qualified(type(exc))}: {exc}")
+
+    def flatten(item):
+        if isinstance(item, unittest.TestSuite):
+            for child in item:
+                flatten(child)
+        else:
+            tests.append(item)
+
+    flatten(suite)
+    if (loader.errors or len(tests) != 1 or type(tests[0]) is not cls
+            or tests[0]._testMethodName != method_name):
+        return refuse(f"{test_id} did not load as exactly one test")
+
+    class Result(unittest.TestResult):
+        def __init__(self):
+            super().__init__()
+            self.events = []
+
+        def record(self, outcome, test, err=None, subtest=False):
+            event = {"outcome": outcome, "test": test is tests[0], "subtest": subtest}
+            if err is not None:
+                kind, value, tb = err
+                in_body = False
+                while tb is not None:
+                    in_body = in_body or tb.tb_frame.f_code is code
+                    tb = tb.tb_next
+                try:
+                    message = str(value)
+                except BaseException:
+                    message = None
+                event.update(exception=qualified(kind), message=message, in_body=in_body,
+                             assertion=issubclass(kind, AssertionError))
+            self.events.append(event)
+
+        def addSuccess(self, test):
+            self.record("success", test)
+            super().addSuccess(test)
+
+        def addFailure(self, test, err):
+            self.record("failure", test, err)
+            super().addFailure(test, err)
+
+        def addError(self, test, err):
+            self.record("error", test, err)
+            super().addError(test, err)
+
+        def addSkip(self, test, reason):
+            self.record("skip", test)
+            super().addSkip(test, reason)
+
+        def addExpectedFailure(self, test, err):
+            self.record("expected_failure", test)
+            super().addExpectedFailure(test, err)
+
+        def addUnexpectedSuccess(self, test):
+            self.record("unexpected_success", test)
+            super().addUnexpectedSuccess(test)
+
+        def addSubTest(self, test, subtest, err):
+            if err is not None:
+                failed = issubclass(err[0], test.failureException)
+                self.record("failure" if failed else "error", test, err, subtest=True)
+            super().addSubTest(test, subtest, err)
+
+    calls, escaped, result = [], [], Result()
+
+    def profile(frame, event, arg):
+        if event == "call" and frame.f_code is code:
+            calls.append(None)
+
+    def excepthook(args):
+        escaped.append(qualified(args.exc_type))
+
+    # Count body calls in every thread, so a body run by a joined worker thread is seen.
+    all_threads = getattr(threading, "setprofile_all_threads", None)
+    threading.excepthook = excepthook
+    threading.setprofile(profile)
+    (all_threads or sys.setprofile)(profile)
+    try:
+        suite.run(result)
+    except BaseException as exc:
+        report["interrupted"] = f"{qualified(type(exc))}: {exc}"
+    finally:
+        (all_threads or sys.setprofile)(None)
+        threading.setprofile(None)
+    after = snapshot(modules)
+    tampered = sorted(name for name in before.keys() | after.keys()
+                      if before.get(name) is not after.get(name))
+    if threading.excepthook is not excepthook:
+        tampered.append("threading.excepthook")
+    report.update(tests_run=result.testsRun, events=result.events, body_calls=len(calls),
+                  escaped=escaped, tampered=tampered)
+    emit()
+
+
+main()
+'''
+
+
+def unittest_id(check: list[str]) -> str:
+    if not (len(check) == 4 and check[1:3] == ["-m", "unittest"]
+            and re.fullmatch(UNITTEST_ID, check[3])):
+        raise ValueError("with --unittest the check must be exactly: INTERPRETER -m unittest "
+                         "MODULE.CLASS.METHOD (pytest commands and node IDs are not supported)")
+    return check[3]
+
+
+def bindings(scope: ast.AST, name: str) -> list[ast.AST]:
+    """Nodes that bind name directly in scope, excluding nested scopes."""
+    found: list[ast.AST] = []
+    for node in ast.iter_child_nodes(scope):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.name == name:
+                found.append(node)
+            continue
+        if isinstance(node, (ast.Lambda, ast.GeneratorExp, ast.ListComp, ast.SetComp, ast.DictComp)):
+            continue
+        if (isinstance(node, ast.Name) and node.id == name and not isinstance(node.ctx, ast.Load)
+                or isinstance(node, ast.ExceptHandler) and node.name == name
+                or isinstance(node, (ast.Import, ast.ImportFrom)) and any(
+                    (alias.asname or alias.name.partition(".")[0]) == name for alias in node.names)):
+            found.append(node)
+        found.extend(bindings(node, name))
+    return found
+
+
+def unittest_definition(test_id: str, relative: Path, source: bytes) -> tuple[int, int]:
+    """Return the first lines of the one class and def statement the test ID names."""
+    parts = relative.with_suffix("").parts
+    if relative.suffix != ".py" or not all(part.isidentifier() for part in parts):
+        raise ValueError(f"--enforcer {relative} is not an importable Python module")
+    module = ".".join(parts)
+    if not test_id.startswith(module + "."):
+        raise ValueError(f"{test_id} is not in the declared --enforcer; use {module}.CLASS.METHOD")
+    names = test_id[len(module) + 1:].split(".")
+    try:
+        tree = ast.parse(source, filename=str(relative))
+    except (SyntaxError, ValueError) as exc:
+        raise ValueError(f"cannot parse the enforcer {relative}: {exc}") from None
+    found = bindings(tree, names[0])
+    if len(names) == 1 and found and all(
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) for node in found):
+        raise ValueError(f"{test_id} is a plain test function; pytest-style functions are not "
+                         "supported, promote a unittest.TestCase method instead")
+    if len(names) != 2 or not names[1].startswith("test"):
+        raise ValueError(f"{test_id} must name one test method: {module}.CLASS.test_NAME")
+    class_name, method = names
+    if len(found) != 1 or not isinstance(found[0], ast.ClassDef):
+        raise ValueError(f"{class_name} must be bound once in {relative}, by its class statement")
+    defs = bindings(found[0], method)
+    if len(defs) != 1 or not isinstance(defs[0], (ast.FunctionDef, ast.AsyncFunctionDef)):
+        raise ValueError(f"{class_name}.{method} must be bound once in the class body, by a def "
+                         "statement; inherited, assigned and redefined methods are refused")
+    return tuple(min([node.lineno, *(deco.lineno for deco in node.decorator_list)])
+                 for node in (found[0], defs[0]))
+
+
+def run_unittest(interpreter: str, tree: Path, test_id: str, enforcer: Path,
+                 lines: tuple[int, int]) -> tuple[dict | None, str, str]:
+    """Run one test through UNITTEST_RUNNER and return (report, problem, other output)."""
+    nonce = f"evolution-report-{secrets.token_hex(16)}:"
+    request = {"nonce": nonce, "test": test_id, "enforcer": str(enforcer.resolve()),
+               "class": lines[0], "line": lines[1]}
+    run = subprocess.run(
+        [interpreter, "-c", UNITTEST_RUNNER], cwd=tree, input=json.dumps(request) + "\n",
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+        timeout=600,
+    )
+    lines = run.stdout.splitlines()
+    reports = [text[len(nonce):] for text in lines if text.startswith(nonce)]
+    output = "\n".join(text for text in lines if not text.startswith(nonce))
+    if len(reports) != 1:
+        return None, f"the runner wrote {len(reports)} reports, exit {run.returncode}", output
+    if run.returncode:
+        return None, f"the runner exited {run.returncode} after its report", output
+    try:
+        report = json.loads(reports[0])
+    except json.JSONDecodeError:
+        report = None
+    if not isinstance(report, dict):
+        return None, "the runner report is not a JSON object", output
+    return report, "", output
+
+
+def unittest_problem(report: dict, want: str, event: dict) -> str:
+    """Explain why a runner report is not exactly one clean `want` outcome, or return ''."""
+    if report.get("refused"):
+        return str(report["refused"])
+    if report.get("interrupted"):
+        return f"the run was interrupted by {report['interrupted']}"
+    if report.get("tampered"):
+        return f"unittest was modified during the run: {', '.join(report['tampered'])}"
+    if report.get("escaped"):
+        return (f"an exception escaped a thread ({', '.join(report['escaped'])}); unittest "
+                "does not report it, so join the thread and re-raise in the test body")
+    if report.get("tests_run") != 1:
+        return f"expected exactly one test to run, ran {report.get('tests_run')}"
+    if not report.get("body_calls"):
+        return ("the test body never ran: setUp failed or skipped, a decorator or override "
+                "bypassed it, or it ran in a thread that existed before the test started")
+    events = report.get("events") or []
+    outcomes = [f"{e['outcome']}{' in subTest' if e['subtest'] else ''}" for e in events]
+    if [e["outcome"] for e in events] != [want] or not events[0]["test"]:
+        return f"expected exactly one {want} of the named test, got {outcomes or 'nothing'}"
+    if want == "success":
+        return ""
+    failure = events[0]
+    if not failure["assertion"]:
+        return f"the failure raised {failure['exception']}, not an AssertionError"
+    if not failure["in_body"]:
+        return ("the AssertionError was not raised through the test body (setUp, tearDown, "
+                "cleanup or a decorator)")
+    message = failure["message"]
+    if not isinstance(message, str) or TRACEBACK in message:
+        return "the assertion message is unreadable or quotes a traceback"
+    if event.get("expect") is not None:
+        matched = event["expect"] in message.splitlines()
+    else:
+        matched = event["expect_contains"] in message
+    if not matched:
+        return f"the assertion message does not match the expected diagnostic: {message!r}"
+    return ""
+
+
+def prove_unittest(event: dict, root: Path, bad: Path, relative: Path, source: bytes) -> None:
+    """Prove one unittest method from facts its own runner reports, never from runner output.
+
+    The bad fixture must produce exactly one AssertionError raised through the test body with
+    the expected message, and the project exactly one success. The recorded command must also
+    exit 1 and 0. A crash is an error, not a failure, so the traceback guard is unnecessary.
+    """
+    test_id = unittest_id(event["check"])
+    lines = unittest_definition(test_id, relative, source)
+    for tree, want, code, label in ((bad, "failure", 1, "did not reproduce expected failure"),
+                                    (root, "success", 0, "fixed check did not pass")):
+        report, problem, output = run_unittest(event["check"][0], tree, test_id,
+                                               tree / relative, lines)
+        if report is not None:
+            try:
+                problem = unittest_problem(report, want, event)
+            except (KeyError, TypeError, AttributeError):
+                problem = "the runner report is malformed"
+        if problem:
+            raise ValueError(f"{label}: {problem}\n{output}")
+        command = run_check(event["check"], tree)
+        if command.returncode != code:
+            raise ValueError(f"{label}: the recorded command exited {command.returncode}, "
+                             f"expected {code}\n{command.stdout}")
+
+
 def prove_enforcer(event: dict) -> None:
     bad = Path(event["bad"]).resolve()
     root = Path.cwd().resolve()
@@ -756,6 +1140,9 @@ def prove_enforcer(event: dict) -> None:
     fixture_source = bad / relative
     if not fixture_source.is_file() or fixture_source.read_bytes() != source.read_bytes():
         raise ValueError(f"enforcer differs between project and bad fixture: {relative}")
+    if event.get("unittest"):
+        prove_unittest(event, root, bad, relative, source.read_bytes())
+        return
     command_uses_enforcer = False
     for argument in event["check"]:
         path = Path(argument)
@@ -768,7 +1155,7 @@ def prove_enforcer(event: dict) -> None:
         raise ValueError("--check command must invoke the declared --enforcer file")
 
     def contains_expected(output: str) -> bool:
-        if "Traceback (most recent call last):" in output:
+        if TRACEBACK in output:
             return False
         if event.get("expect") is not None:
             return event["expect"] in output.splitlines()
@@ -779,7 +1166,7 @@ def prove_enforcer(event: dict) -> None:
         raise ValueError(f"did not reproduce expected failure: exit {red.returncode}\n{red.stdout}")
     green = run_check(event["check"], root)
     if (green.returncode or contains_expected(green.stdout)
-            or "Traceback (most recent call last):" in green.stdout):
+            or TRACEBACK in green.stdout):
         raise ValueError(f"fixed check did not pass: exit {green.returncode}\n{green.stdout}")
 
 

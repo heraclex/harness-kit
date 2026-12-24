@@ -489,6 +489,13 @@ def program_events(records: list[dict]) -> list[dict]:
                 artifact=rec.get("report"))
             if not rec.get("approved") and rec.get("epic"):
                 rounds[rec["epic"]] = rounds.get(rec["epic"], 1) + 1
+        elif kind == "fix":
+            fixed = rec.get("fixed")
+            add(rec, "artifact.written" if fixed else "gate.result", "fixer", to="program",
+                kind="fixed" if fixed else "fix-failed", artifact=rec.get("log"),
+                summary=f"committed {str(fixed)[:12]}" + (f": {rec['summary']}"
+                                                         if rec.get("summary") else "")
+                if fixed else rec.get("problem"))
         elif kind == "certified":
             add(rec, "gate.result", "audit", to="program", kind="certified",
                 summary=f"certified {str(rec.get('revision', ''))[:12]}")
