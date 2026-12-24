@@ -97,9 +97,8 @@ Pilot data.
 M3b. The first **unattended** pilot runs only after M2c and M3b pass their seeded
 failure cases. Re-sequence #19–#22 behind M7a when their milestones are created.
 
-**Open decisions:** use 0.1.0 for first unattended capability or stay on 0.0.x;
-keep M7a in v0.0.6 or split it into v0.0.7 to start the Pilot sooner; release
-v0.0.5 now or hold it until v0.0.6.
+**Decided:** v0.0.5 shipped on its own before v0.0.6; M7a stayed in v0.0.6; the
+first unattended capability shipped as v0.1.0.
 
 ---
 

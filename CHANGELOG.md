@@ -4,6 +4,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Manage this repository's development environment with uv: add `pyproject.toml`
+  and `uv.lock` (no dependencies), ignore `.venv/`, and run the tests with
+  `uv run`. The bundled scripts remain standard-library only and need no install.
+
 ## [0.4.0] - 2026-12-24
 
 - Redesign the read-only viewer (`visualizer.py`) as a professional, responsive

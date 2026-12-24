@@ -3,6 +3,7 @@
 .claude/
 .idea/
 _workspace/
+.venv/
 __pycache__/
 *.pyc
 .harness-kit-vscode-state.json
