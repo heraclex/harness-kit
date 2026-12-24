@@ -74,7 +74,7 @@ Pilot data.
 | **v0.1.0** | Self-driving, one epic | **M2c** wake-up runner, observation mode first | Unattended single-epic pilot passes the M3b audit | [milestone](https://github.com/heraclex/harness-kit/milestone/10), #87, #92 |
 | **v0.2.0** | Learn | **M4a**, **M4b**, **M1c** | Mining deduplicates; a seeded skill regression fails worktree probes | [milestone](https://github.com/heraclex/harness-kit/milestone/11), #94, #99 |
 | **v0.3.0** | Program | **M2d** multi-epic runner | One real multi-epic run, each epic merged through its own PR | [milestone](https://github.com/heraclex/harness-kit/milestone/12), #101, #108 |
-| **v0.4.0** | Live view | **M7b**, **M7c** | Concurrent trace shards merge without loss; replay reproduces state | #19, #21, #22 |
+| **v0.4.0** | Live view | **M7b**, **M7c**, professional responsive viewer | Concurrent trace shards merge without loss; replay reproduces state | [milestone](https://github.com/heraclex/harness-kit/milestone/13), #17, #111 |
 | **Later** | Decide from data | **M5**, **M6** | Only if Pilot data shows a need | — |
 
 `1.0.0` is reserved for after v0.3.0 has completed a real multi-epic program.
@@ -424,7 +424,9 @@ into prose. Neither workflow edits the harness without owner approval.
 
 ### M7. Real-time harness and workspace visualizer (standalone, no VS Code)
 
-> Shipped in v0.0.6 (#42): M7a (`visualizer.py`, #20).
+> Shipped in v0.0.6 (#42): M7a (`visualizer.py`, #20). Shipped in v0.4.0 (#17):
+> M7b (`traces.py`, #19, #21), M7c (replay, export and alerts, #22) and the
+> redesigned viewer (#111, [design note](docs/viewer-design.md)).
 
 **Architecture (all phases):** a read-only `scripts/visualizer.py` (Python 3.10+
 standard-library HTTP server and Server-Sent Events on `127.0.0.1`, single-file
@@ -444,7 +446,21 @@ install hooks silently or fabricate hidden reasoning.
   - **Accept when:** it runs in a browser with VS Code closed, binds only to
     `127.0.0.1`, writes no project files, redacts obvious secrets, and handles
     truncated or corrupt lines without crashing or marking unfinished work as passing.
-- [ ] **M7b — Live inter-agent communication (Phase 2; after M2c and M3b)** (#19, #21):
+- [x] **M7b — Live inter-agent communication (Phase 2; after M2c and M3b)** (v0.4.0, #19, #21):
+  - [Trace schema](skills/harness/references/trace-schema.md) and
+    [traces.py](skills/harness/scripts/traces.py). Four processes appending 200
+    lines of over 2 KB each to one shard lost none and interleaved none. Corrupt
+    and truncated lines are skipped and reported, oversized records are clipped
+    or dropped, and symlinked shards are ignored. Real captures with Claude Code 2.1.332
+    and Copilot CLI 1.0.129 recorded prompts, delegations, sub-agents and tool
+    calls, attributed through the runner's `HARNESS_*` variables. Without hooks the
+    viewer still draws workers, gates and owner stops from the program, runner and
+    ledger journals.
+  - Changed from the plan: the shard is named `<agent>-<writer>`, where the writer
+    is the CLI session id (a hook is a new process for each event, so a pid would
+    make one shard per event). Copilot CLI reads hooks from
+    `.claude/settings.local.json`, not `.github/hooks/hooks.json`; it fires no
+    `SubagentStart`, so the `delegate` message opens the sub-agent's span.
   - Define the trace schema (`ts`, `run_id`, `item`, `event`, `from`, `to`, `kind`,
     `summary`, `artifact`, `duration_ms`, `tokens`) for `agent.start`, `agent.stop`,
     `message`, `tool.call`, `gate.result`, `artifact.written` and `human.needed`,
@@ -461,7 +477,11 @@ install hooks silently or fabricate hidden reasoning.
     grouped by item and round (`r1`, `r2`, `council`).
   - **Accept when:** concurrent shards merge losslessly, and both CLIs degrade
     cleanly to M7a without hooks.
-- [ ] **M7c — Replay and alerts (Phase 3; later)** (#22):
+- [x] **M7c — Replay and alerts (Phase 3; later)** (v0.4.0, #22):
+  - Replay with a scrubber, `visualizer.py export --out FILE` and opt-in alerts.
+    Tests check that the last replay frame equals the live state, that the export
+    rebuilds every frame offline with no secrets from the fixture, and that it
+    never writes inside `_workspace/`.
   - Timeline scrubber, single-file static HTML replay export with secret redaction
     before render or export, and optional alerts on escalated or paused items.
   - **Accept when:** replay reproduces identical state and exports contain no
