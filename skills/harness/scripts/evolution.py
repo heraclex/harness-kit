@@ -811,7 +811,7 @@ def main():
     module_name, class_name, method_name = test_id.rsplit(".", 2)
     built, build_class = [], builtins.__build_class__
 
-    def record_class(func, name, *bases, **kwargs):
+    def record_class(func, name, /, *bases, **kwargs):
         made = build_class(func, name, *bases, **kwargs)
         body = getattr(func, "__code__", None)
         if (body is not None and body.co_name == class_name and body.co_firstlineno == class_line
@@ -839,13 +839,18 @@ def main():
     if not isinstance(function, types.FunctionType):
         return refuse(f"{class_name}.{method_name} is not a function in the class's own "
                       "namespace; inherited and generated test methods are refused")
-    if len(built) != 1 or built[0][0] is not cls or built[0][1] is not function:
-        return refuse(f"{class_name}.{method_name} is not what its class statement defined: the "
-                      "class or method was replaced or rebound after the class body ran")
+    if len(built) != 1 or built[0][0] is not cls:
+        return refuse(f"{class_name} is not the class its class statement created: it was "
+                      "replaced or rebound after the class body ran")
+    # Later wrapping, such as a class-level mock.patch, must keep a __wrapped__ chain back.
     try:
+        defined = inspect.unwrap(function, stop=lambda link: link is built[0][1])
         original = inspect.unwrap(function)
     except ValueError:
-        original = None
+        defined = original = None
+    if built[0][1] is None or defined is not built[0][1]:
+        return refuse(f"{class_name}.{method_name} was replaced after the class body ran "
+                      "without a functools.wraps __wrapped__ chain back to its def")
     code = getattr(original, "__code__", None)
     if not (isinstance(original, types.FunctionType)
             and os.path.realpath(code.co_filename) == enforcer

@@ -290,8 +290,10 @@ tearDown or cleanup failures, skips, expected failures, exceptions escaping a
 thread and exits after the report are refused. The project must give exactly one
 success and nothing else, and the recorded command must exit 1, then 0. So that the
 proof is about the `def` a reviewer reads, the method must be the one `def` in a
-class statement bound once in the enforcer: not inherited, redefined, reassigned or
-replaced later. Decorators must keep a `functools.wraps` chain back to it, and the
+class statement bound once in the enforcer, not inherited or redefined. Decorators
+and later replacements, such as a class-level `mock.patch`, must keep a
+`functools.wraps` chain back to it; other reassignments are refused. A wrapper still
+runs around the body and can change its outcome, so review it like the body. The
 body must run, optionally in a worker thread the test joins. Classes overriding
 unittest's run machinery or modifying unittest during the run are refused. The
 runner shares the test's process, so a test that deliberately inspects or patches it

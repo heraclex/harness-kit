@@ -172,15 +172,6 @@ def replacement(self):
 Reassigned.test_contract = replacement
 
 
-class Wrapped(unittest.TestCase):
-    def test_contract(self):
-        self.assertEqual(state(), "ok", "missing contract")
-
-
-Wrapped.test_contract = functools.wraps(Wrapped.test_contract)(
-    lambda self: Wrapped.test_contract.__wrapped__(self))
-
-
 class Swapped(unittest.TestCase):
     def test_contract(self):
         self.assertEqual(state(), "ok", "missing contract")
@@ -209,6 +200,44 @@ class TestPlain:
 
 def test_plain():
     assert state() == "ok", "missing contract"
+'''
+# Appended to the enforcer: class keywords and wraps-preserving replacements after the class body.
+UNITTEST_EXTRA = '''
+
+from unittest import mock
+
+
+class Plugin:
+    def __init_subclass__(cls, name=None, func=None, **kwargs):
+        super().__init_subclass__(**kwargs)
+
+
+class Registered(Plugin, unittest.TestCase, name="json", func="load"):
+    def test_contract(self):
+        self.assertEqual(state(), "ok", "missing contract")
+
+
+@mock.patch.dict(os.environ, {"CONTRACT": "on"})
+class PatchedEnv(unittest.TestCase):
+    def test_contract(self):
+        self.assertEqual(os.environ["CONTRACT"], "on")
+        self.assertEqual(state(), "ok", "missing contract")
+
+
+@mock.patch("os.getcwd", return_value="/")
+class PatchedCwd(unittest.TestCase):
+    def test_contract(self, getcwd):
+        self.assertEqual(os.getcwd(), "/")
+        self.assertEqual(state(), "ok", "missing contract")
+
+
+class Wrapped(unittest.TestCase):
+    def test_contract(self):
+        self.assertEqual(state(), "ok", "missing contract")
+
+
+Wrapped.test_contract = functools.wraps(Wrapped.test_contract)(
+    lambda self: Wrapped.test_contract.__wrapped__(self))
 '''
 UNITTEST_HELPERS = '''\
 import functools
@@ -528,7 +557,7 @@ class EvolutionTests(unittest.TestCase):
                     error=f"did not reproduce expected failure: exit {status}",
                 )
 
-    def unittest_fixture(self):
+    def unittest_fixture(self, extra=""):
         self.start("A")
         self.finding("A", "first report")
         self.finish("A")
@@ -537,7 +566,7 @@ class EvolutionTests(unittest.TestCase):
             (folder / "tests").mkdir(parents=True)
             (folder / "tests/__init__.py").write_text("", encoding="utf-8")
             (folder / "tests/helpers.py").write_text(UNITTEST_HELPERS, encoding="utf-8")
-            (folder / "tests/test_x.py").write_text(UNITTEST_ENFORCER, encoding="utf-8")
+            (folder / "tests/test_x.py").write_text(UNITTEST_ENFORCER + extra, encoding="utf-8")
         (bad / "result").write_text("broken", encoding="utf-8")
         return bad
 
@@ -560,6 +589,17 @@ class EvolutionTests(unittest.TestCase):
         self.assertIs(event["unittest"], True)
         self.assertEqual(self.cli("brief", "builder"), [])
         self.assertEqual(self.cli("status")["classes"]["contract"]["state"], "enforced")
+
+    def test_promote_unittest_accepts_class_statements_with_name_and_func_keywords(self):
+        self.unittest_fixture(UNITTEST_EXTRA)
+        self.assertEqual(self.promote_unittest("Registered.test_contract")["state"], "enforced")
+
+    def test_promote_unittest_accepts_wraps_preserving_replacements_after_the_class_body(self):
+        self.unittest_fixture(UNITTEST_EXTRA)
+        for test in ("PatchedEnv.test_contract", "PatchedCwd.test_contract",
+                     "Wrapped.test_contract"):
+            with self.subTest(test=test):
+                self.assertEqual(self.promote_unittest(test)["state"], "enforced")
 
     def test_promote_unittest_accepts_bodies_that_run_in_a_joined_thread(self):
         self.unittest_fixture()
@@ -631,9 +671,9 @@ class EvolutionTests(unittest.TestCase):
             ("Inherited.test_contract", "must be bound once in the class body"),
             ("Redefined.test_contract", "must be bound once in the class body"),
             ("Twice.test_contract", "Twice must be bound once in tests/test_x.py"),
-            ("Reassigned.test_contract", "is not what its class statement defined"),
-            ("Wrapped.test_contract", "is not what its class statement defined"),
-            ("Swapped.test_contract", "is not what its class statement defined"),
+            ("Reassigned.test_contract", "Reassigned.test_contract was replaced after the class "
+                                         "body ran without a functools.wraps __wrapped__ chain"),
+            ("Swapped.test_contract", "Swapped is not the class its class statement created"),
             ("T.test_unwrapped", "cannot establish the original"),
             ("Runs.test_contract", "overrides unittest's run machinery: Runs.run"),
             ("TestPlain.test_contract", "is not a unittest.TestCase subclass"),
