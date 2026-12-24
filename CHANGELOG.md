@@ -4,6 +4,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
 - Add program review rounds (#107). With the optional roadmap setting
   `review_rounds: N` (default 0, unchanged behaviour), a reviewer rejection runs a
   fix worker on `epic/<id>` with the findings as data, under the runner's rules (no

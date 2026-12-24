@@ -266,7 +266,7 @@ For an opt-in [end-of-run audit](references/run-audit.md), `preflight` the appro
 
 Only when the owner opts in to unattended delivery, follow `references/wake-up-runner.md`: start with `runner.py observe`, write a task brief per item, then set `"mode": "dispatch"`. The runner is the lead for its session and never resumes stopped work.
 
-For several epics, follow `references/program-runner.md` instead, and only with the owner's opt-in. The owner commits the acceptance commands and freezes the roadmap. `program.py wake` then plans each epic just in time and runs it through the runner. It verifies epics `1..N`, certifies each epic with the audit and an independent reviewer, and opens one pull request per epic. It merges only `auto` epics and never pushes the base branch.
+For several epics, follow `references/program-runner.md` instead, and only with the owner's opt-in. The owner commits the acceptance commands and freezes the roadmap. `program.py wake` then plans each epic just in time and runs it through the runner. It verifies epics `1..N`, certifies each epic with the audit and an independent reviewer, and opens one pull request per epic. With the optional `review_rounds: N`, a rejected review runs up to `N` fix workers, and each new revision is verified, audited and reviewed again. It merges only `auto` epics and never pushes the base branch.
 
 ### Phase 6: Verification & Testing
 
