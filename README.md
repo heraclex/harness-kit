@@ -142,7 +142,18 @@ python3 scripts/evolution.py drop M1-2 --decision "Owner descoped this item"
 python3 scripts/decisions.py add --phase build --item M1-1 --decision "retry" --why "flaky gate"
 python3 scripts/decisions.py list
 python3 scripts/visualizer.py --port 8765   # read-only, 127.0.0.1 only, no VS Code needed
+python3 scripts/visualizer.py export --out ../replay.html   # one offline replay file, redacted
+python3 scripts/traces.py hooks --write     # opt-in: record agent activity from CLI hooks
 ```
+
+The viewer shows the live state and lets you replay the run with a scrubber: the
+agent team (who started or delegated to whom), the discussion feed, gate results,
+the program's epics and budget, and an attention banner for anything waiting on
+you. It reads the program, runner and ledger journals, so it works without hooks.
+Hook capture adds the lead's prompts, sub-agents and tool calls; see the
+[trace schema](skills/harness/references/trace-schema.md). Copy `traces.py` and
+`redaction.py` with `visualizer.py`; it imports both. The
+[viewer design](docs/viewer-design.md) records its layout and color tokens.
 
 See the [evidence loop](skills/harness/references/evolution-loop.md) for `--role`,
 `--attempt`, amendments, owner-approved scope drops, structured failure findings
@@ -294,10 +305,11 @@ your-project/
 
 The [adoption plan](PLAN_V1.md) builds on the blind evaluation runner, frozen
 worklist, decision trail and read-only viewer. The unattended wake-up runner
-(v0.1.0), evolution mining and worktree evaluations (v0.2.0) and the multi-epic
-program runner (v0.3.0) are released; each release states which of its gates were
-met by real runs. Cross-model review and prompt ablation depend on more Pilot
-data. Future milestones stay opt-in and off by default.
+(v0.1.0), evolution mining and worktree evaluations (v0.2.0), the multi-epic
+program runner (v0.3.0) and the live team view with replay (v0.4.0) are released;
+each release states which of its gates were met by real runs. Cross-model review
+and prompt ablation depend on more Pilot data. Future milestones stay opt-in and
+off by default.
 
 ## Attribution & License
 

@@ -4,6 +4,38 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Redesign the read-only viewer (`visualizer.py`) as a professional, responsive
+  agent-team view with no dependencies: a sticky bar with scope picker, system,
+  light or dark theme and alerts; key figures; a team graph with an agent list;
+  a discussion feed with filters; activity swim lanes; epics and budget; and the
+  existing worklist, retry, role, trail, verdict and file panels. It works from
+  375 px phones to wide screens, by keyboard and with screen readers, and its color
+  tokens meet WCAG AA contrast in both themes (#111,
+  [design note](docs/viewer-design.md)).
+- Add M7b agent-team traces (`traces.py`, [schema](skills/harness/references/trace-schema.md)).
+  The viewer builds the team from the program, runner and ledger journals with no
+  setup. `traces.py hooks --write` opts in to Claude Code and Copilot CLI hooks
+  that also record prompts, delegations, sub-agents and tool calls. Each writer
+  appends to its own shard; reads merge, sort and skip corrupt lines (#19, #21).
+- The runner and the program start each worker with `HARNESS_RUN_ID`,
+  `HARNESS_ITEM`, `HARNESS_ROLE`, `HARNESS_DISPATCH` and `HARNESS_PARENT`, so hook
+  traces name the worker. `_workspace/traces/` does not count as runner progress.
+- Add M7c replay and alerts (#22): a scrubber with play, step and speed controls
+  over every recorded moment, scoped to the live workspace or an archived epic;
+  `visualizer.py export --out FILE` writes one offline, redacted HTML replay
+  outside `_workspace/`; opt-in desktop notifications and a tab-title count for
+  anything that needs the owner.
+- Secret redaction moves to `redaction.py` and also covers OpenAI and Anthropic
+  (`sk-`), Slack, GitLab and Google API keys and credentials in URLs.
+  `visualizer.py` now imports `traces.py` and `redaction.py`; `program.py` refuses
+  an install without them.
+- Real-capture fixes found before release: the team graph put every agent outside
+  the owner's team in one column, and hook events without an item were grouped
+  under "Program".
+- Review fixes found before release: a ledger error no longer shows in replay
+  frames from before the bad event, and the export follows no symlinks; it is
+  written through a private (`0600`) temporary file.
+
 ## [0.3.0] - 2026-12-23
 
 - Add the opt-in M2d multi-epic program runner (`program.py`). It is driven by an
