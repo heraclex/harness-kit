@@ -1,6 +1,9 @@
+import base64
+import gzip
 import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -29,6 +32,61 @@ def write_ledger(root: Path, events: list, raw: bytes = b"") -> None:
 def snapshot(root: Path) -> dict:
     return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else "dir"
             for p in sorted(root.rglob("*"))}
+
+
+T0 = 1_800_000_000_000
+SECRETS = ("sekrit1", "sekrit2", "sekrit3", "sekrit4")
+
+
+def write_jsonl(path: Path, records: list) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(record) + "\n" for record in records))
+
+
+def write_program(root: Path) -> None:
+    """E01 delivered, certified and archived; E02 started live with a paused item."""
+    base = root / "_workspace"
+    roadmap = {"program": "demo", "budget_seconds": 3600,
+               "epics": [{"id": "E01", "title": "First", "mode": "auto"},
+                         {"id": "E02", "title": "Second", "needs": ["E01"]}]}
+    write_jsonl(base / "program/journal.jsonl", [
+        {"id": "p1", "at_ms": T0, "kind": "freeze", "roadmap": roadmap},
+        {"id": "p2", "at_ms": T0 + 50, "kind": "start", "epic": "E01", "branch": "e01"},
+        {"id": "p3", "at_ms": T0 + 400, "kind": "review", "epic": "E01", "approved": False},
+        {"id": "p4", "at_ms": T0 + 500, "kind": "review", "epic": "E01", "approved": True},
+        {"id": "p5", "at_ms": T0 + 600, "kind": "spend", "epic": "E01", "role": "builder", "seconds": 30},
+        {"id": "p6", "at_ms": T0 + 700, "kind": "certified", "epic": "E01", "revision": "f" * 40},
+        {"id": "p7", "at_ms": T0 + 800, "kind": "archive", "epic": "E01", "active_seconds": 120,
+         "first_pass_rate": 0.5},
+        {"id": "p8", "at_ms": T0 + 900, "kind": "start", "epic": "E02", "branch": "e02"},
+        {"id": "p9", "at_ms": T0 + 1000, "kind": "stop", "epic": "E02", "action": "needs-owner",
+         "reason": "blocked on key=sekrit1"}])
+    write_jsonl(base / "program/E01/state/evolution.jsonl", [
+        dict(PLAN, items=["a"], gates=[], at_ms=T0 + 100),
+        {"op": "preflight", "plan_sha256": "a" * 64, "at_ms": T0 + 110},
+        {"op": "start", "item": "a", "role": "builder", "check": CHECK, "at_ms": T0 + 120},
+        {"op": "finish", "item": "a", "check": CHECK, "exit": 0, "at_ms": T0 + 300,
+         "evidence": "_workspace/audit/reports/a.json"}])
+    (base / "program/E01/state/decisions.tsv").write_text(
+        "id\tts\tphase\titem\tdecision\twhy\tevidence\tresult\tsupersedes\n"
+        "1\t2027-01-15T08:00:00.200Z\tbuild\ta\tuse sqlite\tpassword: sekrit4\t\t\t\n")
+    write_ledger(root, [dict(PLAN, items=["b"], gates=[], at_ms=T0 + 950),
+                        {"op": "start", "item": "b", "check": CHECK, "at_ms": T0 + 960},
+                        {"op": "pause", "item": "b", "reason": "token=sekrit2", "at_ms": T0 + 990}])
+    write_jsonl(base / "traces/run1/lead-w.jsonl", [
+        {"v": 1, "ts": T0 + 200, "event": "message", "from": "lead", "to": "builder", "kind": "delegate",
+         "summary": "build a, password = sekrit3"},
+        {"v": 1, "ts": T0 + 1100, "event": "human.needed", "from": "lead", "to": "owner",
+         "kind": "permission", "source": "claude", "run_id": "run1"}])
+
+
+def bundle_of(html: str) -> dict:
+    packed = re.search(r'<script id="bundle" type="text/plain">([^<]*)</script>', html).group(1)
+    return json.loads(gzip.decompress(base64.b64decode(packed)))
+
+
+def frame_of(bundle: dict, number: int) -> dict:
+    return dict(zip(bundle["keys"], (bundle["sections"][i] for i in bundle["index"][number])))
 
 
 class StateTests(unittest.TestCase):
@@ -162,6 +220,80 @@ class StateTests(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [])
 
 
+class ReplayTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        write_program(self.root)
+        self.src = visualizer.Sources(self.root)
+
+    def test_replay_follows_the_program_across_epic_scopes(self):
+        self.assertEqual(self.src.scopes, ["live", "E01"])
+        mid = visualizer.state_at(self.src, T0 + 450)
+        self.assertEqual((mid["scope"], mid["events"], mid["program"]["current"]), ("E01", 4, "E01"))
+        self.assertEqual({k: mid["program"]["epics"][0][k] for k in ("phase", "round", "reviews")},
+                         {"phase": "start", "round": 2, "reviews": 1})
+        self.assertEqual(len(mid["decisions"]), 1)
+        self.assertIn("audit", [a["kind"] for a in mid["attention"]])
+        certified = visualizer.state_at(self.src, T0 + 750)
+        self.assertEqual(certified["scope"], "E01")
+        self.assertNotIn("audit", [a["kind"] for a in certified["attention"]])
+
+        live = visualizer.state_at(self.src)
+        self.assertEqual((live["scope"], live["program"]["current"]), ("live", "E02"))
+        first = live["program"]["epics"][0]
+        self.assertEqual((first["phase"], first["reviews"], first["first_pass_rate"]), ("archive", 2, 0.5))
+        self.assertEqual((live["program"]["spent_seconds"], live["program"]["remaining_seconds"]),
+                         (150.0, 3450.0))
+        self.assertEqual([a["kind"] for a in live["attention"]], ["paused", "program", "waiting"])
+        self.assertEqual(visualizer.state_at(self.src, None, "E01")["events"], 4)
+        for scope in ("E99", "../x"):
+            with self.assertRaises(ValueError):
+                visualizer.state_at(self.src, None, scope)
+        text = json.dumps([mid, certified, live])
+        for secret in SECRETS:
+            self.assertNotIn(secret, text)
+
+    def test_last_frame_is_live_and_the_bundle_rebuilds_every_frame(self):
+        frames = self.src.frames()
+        self.assertEqual((frames[0], frames[-1]), (T0, T0 + 1100))
+        live, last = visualizer.state_at(self.src), visualizer.state_at(self.src, frames[-1])
+        for key in set(live) - {"at", "now"}:
+            self.assertEqual(last[key], live[key], key)
+        bundle = visualizer.replay_bundle(self.src)
+        self.assertEqual((bundle["frames"], len(bundle["index"])), (frames, len(frames)))
+        self.assertLess(len(bundle["sections"]), len(frames) * len(bundle["keys"]))  # stored once
+        for number, at in enumerate(frames):
+            state = visualizer.state_at(self.src, at)
+            state["team"] = {key: state["team"][key] for key in ("agents", "edges")}
+            for key in visualizer.STATIC + ("timeline", "now"):
+                del state[key]
+            self.assertEqual(frame_of(bundle, number), state, at)
+        self.assertEqual(bundle["static"], {key: live[key] for key in visualizer.STATIC})
+
+    def test_export_is_offline_redacted_and_writes_outside_the_workspace(self):
+        before = snapshot(self.root)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "replay.html"
+            self.assertEqual(visualizer.export(self.root, out), out)
+            html = out.read_text()
+            self.assertIn(f'content="{visualizer.CSP}"', html)
+            self.assertNotIn("https://", html)
+            bundle = bundle_of(html)
+            self.assertEqual(bundle["frames"], self.src.frames())
+            for secret in SECRETS:
+                self.assertNotIn(secret, html + json.dumps(bundle))
+            with self.assertRaises(FileExistsError):
+                visualizer.export(self.root, out)
+            visualizer.export(self.root, out, force=True)
+            self.assertEqual(os.listdir(tmp), ["replay.html"])
+        for target in ("_workspace/replay.html", "_workspace/program/x.html"):
+            with self.assertRaises(ValueError):
+                visualizer.export(self.root, self.root / target)
+        self.assertEqual(snapshot(self.root), before)
+
+
 class FileTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -204,6 +336,11 @@ class RedactTests(unittest.TestCase):
             "password = hunter2": "hunter2",
             '{"api_key": "s3cr3t"}': "s3cr3t",
             "SECRET: topvalue": "topvalue",
+            "sk-proj-" + "Q" * 24: "QQQQQQQQ",
+            "xoxb-1234567890-abc": "1234567890",
+            "glpat-" + "x" * 20: "xxxxxxxx",
+            "AIza" + "S" * 35: "SSSSSSSS",
+            "https://deploy:pa55w0rd@example.com/repo.git": "pa55w0rd",
         }
         for text, leaked in cases.items():
             out = visualizer.redact(f"before {text} after")
@@ -223,27 +360,40 @@ class RedactTests(unittest.TestCase):
 
 
 class ServerTests(unittest.TestCase):
+    def serve(self, root: Path) -> str:
+        server = visualizer.make_server(root, 0)
+        self.assertEqual(server.server_address[0], "127.0.0.1")
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.stopping.set)
+        return f"http://127.0.0.1:{server.server_address[1]}"
+
+    def status(self, request) -> int:
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status
+        except urllib.error.HTTPError as error:
+            error.close()
+            return error.code
+
     def test_live_server_is_local_and_read_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_ledger(root, [{"op": "start", "item": "a", "check": CHECK}, PLAN])
             before = snapshot(root)
-            server = visualizer.make_server(root, 0)
-            self.assertEqual(server.server_address[0], "127.0.0.1")
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            self.addCleanup(thread.join, 5)
-            self.addCleanup(server.server_close)
-            self.addCleanup(server.shutdown)
-            self.addCleanup(server.stopping.set)
-            base = f"http://127.0.0.1:{server.server_address[1]}"
+            base = self.serve(root)
 
             with urllib.request.urlopen(base + "/api/state") as response:
                 state = json.load(response)
             self.assertEqual(state["next"]["pending_approvals"], ["owner-review"])
             with urllib.request.urlopen(base + "/") as response:
                 self.assertIn("text/html", response.headers["Content-Type"])
-                self.assertNotIn("http://", response.read().decode().replace("http://127", ""))
+                body = response.read().decode()
+                self.assertNotIn("https://", body)  # no external resources
+                self.assertNotIn("http://", body.replace("http://127", "").replace("http://www.w3.org/2000/svg", ""))
             with urllib.request.urlopen(base + "/api/file?path=evolution.jsonl") as response:
                 self.assertIn("plan", json.load(response)["content"])
             for path in ("/api/file?path=../x", "/api/file?path=/etc/passwd", "/nope"):
@@ -259,6 +409,22 @@ class ServerTests(unittest.TestCase):
                 self.assertTrue(stream.readline().startswith(b"data: "))
 
             self.assertEqual(snapshot(root), before)
+
+    def test_replay_api_and_rejected_queries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_program(root)
+            base = self.serve(root)
+            with urllib.request.urlopen(base + "/api/replay") as response:
+                frames = json.load(response)["frames"]
+            self.assertEqual(frames[-1], T0 + 1100)
+            with urllib.request.urlopen(f"{base}/api/state?at={T0 + 450}&scope=E01") as response:
+                state = json.load(response)
+            self.assertEqual((state["at"], state["scope"], state["events"]), (T0 + 450, "E01", 4))
+            for query in ("at=abc", "at=-5", "scope=E99", "scope=..%2Fx"):
+                self.assertEqual(self.status(f"{base}/api/state?{query}"), 400, query)
+            rebound = urllib.request.Request(base + "/api/state", headers={"Host": "evil.example"})
+            self.assertEqual(self.status(rebound), 404)
 
 
 if __name__ == "__main__":
