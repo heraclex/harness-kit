@@ -1,0 +1,12 @@
+# Development environment for this repository, managed with uv.
+# The bundled scripts stay standard-library only and need no install.
+# Bump `version` with the other release files.
+[project]
+name = "harness-kit"
+version = "0.4.0"
+description = "Agent-team harness for Claude Code and VS Code Copilot"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.uv]
+package = false

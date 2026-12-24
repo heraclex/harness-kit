@@ -126,7 +126,7 @@ Git status and diff summaries through to normal permission checks.
 The [bundled evidence helper](skills/harness/scripts/evolution.py) and
 [M1 evaluation runner](skills/harness/scripts/evaluation.py), like the other bundled
 scripts, use Python 3.10+ with no third-party packages. Run
-`python3 -m unittest discover -s tests -v` in this clone to verify failure routing,
+`uv run python -m unittest discover -s tests -v` in this clone to verify failure routing,
 restart recovery, regression proof, blind evaluation, mining, worktree evaluations
 and VS Code installation.
 

@@ -10,6 +10,15 @@ Contributions are welcome. Keep things concise—follow principles rather than b
 4. **Target the current runtime only.** Do not introduce experimental flags, deprecated APIs, or unjustified blanket model pins.
 5. **Write clearly.** Keep skills, references, templates, and docs concise and unambiguous.
 
+## Development environment
+
+Use [uv](https://docs.astral.sh/uv/) for Python in this clone; do not use `pip`,
+`venv` or other environment managers. Run the tests with
+`uv run python -B -m unittest discover -s tests`, and add development-only packages
+with `uv add --dev <package>` so `uv.lock` records them. The bundled scripts under
+`skills/` and `scripts/` stay standard-library only and run with any Python 3.10+,
+so installing the harness never requires uv.
+
 ## GitHub workflow
 
 1. **Open an epic before coding.** Use a GitHub issue labeled `epic` for one outcome
@@ -32,5 +41,5 @@ Contributions are welcome. Keep things concise—follow principles rather than b
 - [ ] Changes are consistent across `SKILL.md` and any affected `references/` files.
 - [ ] Any `description` edit affecting skill routing was verified with should-trigger and near-miss test queries.
 - [ ] `CHANGELOG.md` includes an entry for the change.
-- [ ] Versions match across `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, and `README.md`.
+- [ ] Versions match across `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `scripts/install-vscode.py`, `pyproject.toml` (then run `uv lock`) and `README.md`.
 - [ ] No deprecated runtime references or unjustified blanket model pins were introduced.
